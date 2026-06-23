@@ -1,0 +1,132 @@
+-- Stores publisher information once, referenced by many books
+CREATE TABLE publishers (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL UNIQUE,
+    contact TEXT
+);
+
+-- Stores categories once, referenced by many books  
+CREATE TABLE categories (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL UNIQUE
+);
+
+-- Represents a book TITLE, not a physical copy
+CREATE TABLE books (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    isbn TEXT UNIQUE NOT NULL,
+    title TEXT NOT NULL,
+    author TEXT NOT NULL,
+    publisher_id INTEGER REFERENCES publishers(id),
+    category_id INTEGER REFERENCES categories(id),
+    edition TEXT,
+    total_copies INTEGER DEFAULT 0,
+    available_copies INTEGER DEFAULT 0
+);
+
+-- Represents ONE physical copy of a book
+CREATE TABLE copies (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    book_id INTEGER NOT NULL REFERENCES books(id),
+    condition TEXT DEFAULT 'Good',  -- Good / Fair / Poor
+    status TEXT DEFAULT 'Available', -- Available / Issued / Discarded
+    location TEXT  -- shelf location
+);
+
+-- Library members who borrow books
+CREATE TABLE members (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    member_code TEXT UNIQUE NOT NULL,
+    first_name TEXT NOT NULL,
+    last_name TEXT NOT NULL,
+    email TEXT UNIQUE,
+    phone TEXT,
+    membership_start DATE NOT NULL,
+    membership_expiry DATE NOT NULL,
+    status TEXT DEFAULT 'Active'  -- Active / Suspended / Expired
+);
+
+-- Staff and admin accounts (NOT members)
+CREATE TABLE users (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    username TEXT UNIQUE NOT NULL,
+    password_hash TEXT NOT NULL,
+    role TEXT NOT NULL,  -- 'admin' or 'staff'
+    full_name TEXT NOT NULL,
+    is_active INTEGER DEFAULT 1
+);
+
+-- Records every book issue event
+CREATE TABLE book_issues (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    copy_id INTEGER NOT NULL REFERENCES copies(id),
+    member_id INTEGER NOT NULL REFERENCES members(id),
+    issued_by INTEGER NOT NULL REFERENCES users(id),
+    issue_date DATE NOT NULL,
+    due_date DATE NOT NULL,
+    status TEXT DEFAULT 'Active'  -- Active / Returned
+);
+
+-- Records every return event
+CREATE TABLE book_returns (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    issue_id INTEGER NOT NULL REFERENCES book_issues(id),
+    return_date DATE NOT NULL,
+    condition_at_return TEXT NOT NULL,
+    processed_by INTEGER NOT NULL REFERENCES users(id),
+    notes TEXT
+);
+
+-- Records copies that entered via donation
+CREATE TABLE book_donations (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    copy_id INTEGER NOT NULL REFERENCES copies(id),
+    donor_name TEXT NOT NULL,
+    donor_phone TEXT,
+    donation_date DATE NOT NULL,
+    received_by INTEGER NOT NULL REFERENCES users(id),
+    notes TEXT
+);
+
+-- Records copies that were purchased
+CREATE TABLE book_purchases (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    copy_id INTEGER NOT NULL REFERENCES copies(id),
+    vendor_name TEXT NOT NULL,
+    cost REAL NOT NULL,
+    purchase_date DATE NOT NULL,
+    purchased_by INTEGER NOT NULL REFERENCES users(id),
+    invoice_number TEXT
+);
+
+-- Records copies that were discarded
+CREATE TABLE book_discards (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    copy_id INTEGER NOT NULL REFERENCES copies(id),
+    reason TEXT NOT NULL,
+    discard_date DATE NOT NULL,
+    authorised_by INTEGER NOT NULL REFERENCES users(id),
+    notes TEXT
+);
+
+-- Member interest in unavailable books
+CREATE TABLE waitlist (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    book_id INTEGER NOT NULL REFERENCES books(id),
+    member_id INTEGER NOT NULL REFERENCES members(id),
+    requested_date DATE NOT NULL,
+    status TEXT DEFAULT 'Waiting',  -- Waiting / Notified / Fulfilled
+    UNIQUE(book_id, member_id)  -- one entry per member per book
+);
+
+-- Fine records linked to returns
+CREATE TABLE fines (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    return_id INTEGER NOT NULL REFERENCES book_returns(id),
+    member_id INTEGER NOT NULL REFERENCES members(id),
+    fine_type TEXT NOT NULL,  -- 'Overdue' or 'Damage'
+    amount REAL NOT NULL,
+    status TEXT DEFAULT 'Unpaid',  -- Unpaid / Paid
+    paid_date DATE,
+    collected_by INTEGER REFERENCES users(id)
+);
