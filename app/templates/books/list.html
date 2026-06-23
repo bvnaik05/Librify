@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html>
+<head><title>Books - Librify</title></head>
+<body>
+    <h1>Book Catalogue</h1>
+    <a href="/books/add">Add New Book</a>
+    <table border="1">
+        <tr>
+            <th>ISBN</th><th>Title</th>
+            <th>Author</th><th>Available</th>
+        </tr>
+        {% for book in books %}
+        <tr>
+            <td>{{ book['isbn'] }}</td>
+            <td>{{ book['title'] }}</td>
+            <td>{{ book['author'] }}</td>
+            <td>{{ book['available_copies'] }}</td>
+        </tr>
+        {% endfor %}
+    </table>
+</body>
+</html>
