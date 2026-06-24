@@ -32,3 +32,7 @@ def add_member(data):
         membership_expiry=expiry.isoformat()
     )
     return member_code
+
+
+def get_member_history(member_id):
+    return member_repository.get_member_history(member_id)

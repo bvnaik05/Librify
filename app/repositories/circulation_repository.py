@@ -70,3 +70,22 @@ def get_member_issues(member_id):
         WHERE bi.member_id = ?
         ORDER BY bi.issue_date DESC
     ''', (member_id,)).fetchall()
+
+
+def record_fine(return_id, member_id, fine_type, amount):
+    db = get_db()
+    db.execute('''
+        INSERT INTO fines 
+        (return_id, member_id, fine_type, amount, status)
+        VALUES (?, ?, ?, ?, 'Unpaid')
+    ''', (return_id, member_id, fine_type, amount))
+    db.commit()
+
+
+def get_return_id_for_issue(issue_id):
+    db = get_db()
+    result = db.execute(
+        'SELECT id FROM book_returns WHERE issue_id = ?',
+        (issue_id,)
+    ).fetchone()
+    return result['id'] if result else None

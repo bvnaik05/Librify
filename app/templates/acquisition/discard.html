@@ -1,0 +1,25 @@
+{% extends 'base.html' %}
+{% block title %}Discard Copy - Librify{% endblock %}
+{% block content %}
+    <h1>Discard a Copy</h1>
+    {% if error %}<p style="color:red">{{ error }}</p>{% endif %}
+    <form method="POST">
+        <label>Copy ID: 
+            <input type="number" name="copy_id" required>
+        </label><br><br>
+        <label>Reason:
+            <select name="reason">
+                <option value="Worn Out">Worn Out</option>
+                <option value="Damaged Beyond Repair">
+                    Damaged Beyond Repair
+                </option>
+                <option value="Lost">Lost</option>
+                <option value="Obsolete">Obsolete</option>
+            </select>
+        </label><br><br>
+        <label>Notes: 
+            <input type="text" name="notes">
+        </label><br><br>
+        <button type="submit" class="btn">Discard Copy</button>
+    </form>
+{% endblock %}

@@ -50,4 +50,15 @@ def return_book(issue_id, condition_at_return, processed_by=1, notes=''):
         copy_id=issue['copy_id'],
         notes=notes
     )
+    # Record fine if applicable
+    if fine_amount > 0:
+        return_id = circulation_repository.get_return_id_for_issue(issue_id)
+        if return_id:
+            circulation_repository.record_fine(
+                return_id=return_id,
+                member_id=issue['member_id'],
+                fine_type='Overdue',
+                amount=fine_amount
+            )
+
     return fine_amount

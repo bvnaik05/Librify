@@ -1,0 +1,42 @@
+{% extends 'base.html' %}
+{% block title %}Manage Copies - Librify{% endblock %}
+{% block content %}
+<h1>Manage Copies</h1>
+{% if error %}
+<p style="color:red">{{ error }}</p>
+{% endif %}
+<h2>Add New Copy</h2>
+<form method="POST">
+    <label>Condition:
+        <select name="condition">
+            <option value="Good">Good</option>
+            <option value="Fair">Fair</option>
+            <option value="Poor">Poor</option>
+        </select>
+    </label><br><br>
+    <label>Location:
+        <input type="text" name="location" placeholder="e.g. Shelf A1" required>
+    </label><br><br>
+    <button type="submit" class="btn">Add Copy</button>
+</form>
+<br>
+<h2>Existing Copies</h2>
+<table>
+    <tr>
+        <th>Copy ID</th>
+        <th>Condition</th>
+        <th>Status</th>
+        <th>Location</th>
+    </tr>
+    {% for copy in copies %}
+    <tr>
+        <td>{{ copy['id'] }}</td>
+        <td>{{ copy['condition'] }}</td>
+        <td>{{ copy['status'] }}</td>
+        <td>{{ copy['location'] }}</td>
+    </tr>
+    {% endfor %}
+</table>
+<br>
+<a href="/books/" class="btn">Back to Books</a>
+{% endblock %}

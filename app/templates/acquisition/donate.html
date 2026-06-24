@@ -1,0 +1,37 @@
+{% extends 'base.html' %}
+{% block title %}Donate Book - Librify{% endblock %}
+{% block content %}
+    <h1>Record Book Donation</h1>
+    {% if error %}<p style="color:red">{{ error }}</p>{% endif %}
+    <form method="POST">
+        <label>Book:
+            <select name="book_id">
+                {% for book in books %}
+                <option value="{{ book['id'] }}">
+                    {{ book['title'] }} ({{ book['isbn'] }})
+                </option>
+                {% endfor %}
+            </select>
+        </label><br><br>
+        <label>Donor Name: 
+            <input type="text" name="donor_name" required>
+        </label><br><br>
+        <label>Donor Phone: 
+            <input type="text" name="donor_phone">
+        </label><br><br>
+        <label>Condition:
+            <select name="condition">
+                <option value="Good">Good</option>
+                <option value="Fair">Fair</option>
+                <option value="Poor">Poor</option>
+            </select>
+        </label><br><br>
+        <label>Location: 
+            <input type="text" name="location" placeholder="Shelf A1">
+        </label><br><br>
+        <label>Notes: 
+            <input type="text" name="notes">
+        </label><br><br>
+        <button type="submit" class="btn">Record Donation</button>
+    </form>
+{% endblock %}

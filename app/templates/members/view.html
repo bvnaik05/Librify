@@ -2,10 +2,42 @@
 {% block title %}Member Profile - Librify{% endblock %}
 {% block content %}
     <h1>{{ member['first_name'] }} {{ member['last_name'] }}</h1>
-    <p>Member Code: {{ member['member_code'] }}</p>
+    <p>Member Code: <strong>{{ member['member_code'] }}</strong></p>
     <p>Email: {{ member['email'] }}</p>
     <p>Phone: {{ member['phone'] }}</p>
     <p>Membership Expiry: {{ member['membership_expiry'] }}</p>
     <p>Status: {{ member['status'] }}</p>
+    <br>
+    <h2>Borrowing History</h2>
+    {% if history %}
+    <table>
+        <tr>
+            <th>Issue ID</th><th>Title</th><th>Issue Date</th>
+            <th>Due Date</th><th>Return Date</th>
+            <th>Status</th><th>Fine</th>
+        </tr>
+        {% for record in history %}
+        <tr>
+            <td>{{ record['id'] }}</td>
+            <td>{{ record['title'] }}</td>
+            <td>{{ record['issue_date'] }}</td>
+            <td>{{ record['due_date'] }}</td>
+            <td>{{ record['return_date'] or 'Not returned' }}</td>
+            <td>{{ record['status'] }}</td>
+            <td>
+                {% if record['fine_amount'] %}
+                    ₹{{ record['fine_amount'] }} 
+                    ({{ record['fine_status'] }})
+                {% else %}
+                    —
+                {% endif %}
+            </td>
+        </tr>
+        {% endfor %}
+    </table>
+    {% else %}
+        <p>No borrowing history.</p>
+    {% endif %}
+    <br>
     <a href="/members/" class="btn">Back to Members</a>
 {% endblock %}

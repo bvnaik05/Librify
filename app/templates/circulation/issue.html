@@ -1,22 +1,25 @@
 {% extends 'base.html' %}
 {% block title %}Issue Book - Librify{% endblock %}
 {% block content %}
-    <h1>Issue Book</h1>
-    <form method="POST">
-        <label>Member:
-            <select name="member_id">
-                {% for m in members %}
-                <option value="{{ m['id'] }}">
-                    {{ m['member_code'] }} - {{ m['first_name'] }}
-                </option>
-                {% endfor %}
-            </select>
-        </label><br><br>
-        <label>Copy ID: 
-            <input type="number" name="copy_id" required>
-        </label><br><br>
-        <button type="submit" class="btn">Issue Book</button>
-    </form>
-    <br>
-    <a href="/books/">View Books</a>
+<h1>Issue Book</h1>
+{% if error %}
+<p style="color:red">{{ error }}</p>
+{% endif %}
+<form method="POST">
+    <label>Member:
+        <select name="member_id">
+            {% for m in members %}
+            <option value="{{ m['id'] }}">
+                {{ m['member_code'] }} - {{ m['first_name'] }}
+            </option>
+            {% endfor %}
+        </select>
+    </label><br><br>
+    <label>Copy ID:
+        <input type="number" name="copy_id" required>
+    </label><br><br>
+    <button type="submit" class="btn">Issue Book</button>
+</form>
+<br>
+<a href="/books/">View Books</a>
 {% endblock %}

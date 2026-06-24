@@ -1,0 +1,21 @@
+{% extends 'base.html' %}
+{% block title %}Discards - Librify{% endblock %}
+{% block content %}
+    <h1>Discarded Copies</h1>
+    <a href="/acquisition/discard" class="btn">Discard a Copy</a>
+    <br><br>
+    <table>
+        <tr>
+            <th>Book</th><th>Copy ID</th>
+            <th>Reason</th><th>Date</th>
+        </tr>
+        {% for d in discards %}
+        <tr>
+            <td>{{ d['title'] }}</td>
+            <td>{{ d['copy_id'] }}</td>
+            <td>{{ d['reason'] }}</td>
+            <td>{{ d['discard_date'] }}</td>
+        </tr>
+        {% endfor %}
+    </table>
+{% endblock %}

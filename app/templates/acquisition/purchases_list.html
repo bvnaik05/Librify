@@ -1,0 +1,23 @@
+{% extends 'base.html' %}
+{% block title %}Purchases - Librify{% endblock %}
+{% block content %}
+    <h1>Book Purchases</h1>
+    <a href="/acquisition/purchase" class="btn">Record Purchase</a>
+    <br><br>
+    <table>
+        <tr>
+            <th>Book</th><th>Vendor</th><th>Cost</th>
+            <th>Invoice</th><th>Date</th><th>Copy ID</th>
+        </tr>
+        {% for p in purchases %}
+        <tr>
+            <td>{{ p['title'] }}</td>
+            <td>{{ p['vendor_name'] }}</td>
+            <td>₹{{ p['cost'] }}</td>
+            <td>{{ p['invoice_number'] }}</td>
+            <td>{{ p['purchase_date'] }}</td>
+            <td>{{ p['copy_id'] }}</td>
+        </tr>
+        {% endfor %}
+    </table>
+{% endblock %}

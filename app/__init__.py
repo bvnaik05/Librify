@@ -11,11 +11,13 @@ def create_app():
     from app.routes.members import members_bp
     from app.routes.circulation import circ_bp
     from app.routes.auth import auth_bp
+    from app.routes.acquisition import acquisition_bp
 
     app.register_blueprint(books_bp)
     app.register_blueprint(members_bp)
     app.register_blueprint(circ_bp)
     app.register_blueprint(auth_bp)
+    app.register_blueprint(acquisition_bp)
 
     @app.route('/')
     def index():
