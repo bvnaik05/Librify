@@ -7,9 +7,11 @@ def create_app():
     app.config.from_object(Config)
     init_db(app)
 
-    # Register blueprints
     from app.routes.books import books_bp
+    from app.routes.members import members_bp
+    
     app.register_blueprint(books_bp)
+    app.register_blueprint(members_bp)
 
     @app.route('/')
     def index():

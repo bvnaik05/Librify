@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html>
+<head><title>Members - Librify</title></head>
+<body>
+    <h1>Members</h1>
+    <a href="/members/add">Register New Member</a>
+    <table border="1">
+        <tr>
+            <th>Code</th><th>Name</th>
+            <th>Phone</th><th>Expiry</th><th>Status</th>
+        </tr>
+        {% for m in members %}
+        <tr>
+            <td>{{ m['member_code'] }}</td>
+            <td>{{ m['first_name'] }} {{ m['last_name'] }}</td>
+            <td>{{ m['phone'] }}</td>
+            <td>{{ m['membership_expiry'] }}</td>
+            <td>{{ m['status'] }}</td>
+        </tr>
+        {% endfor %}
+    </table>
+</body>
+</html>
