@@ -1,10 +1,10 @@
-<!DOCTYPE html>
-<html>
-<head><title>Books - Librify</title></head>
-<body>
+{% extends 'base.html' %}
+{% block title %}Books - Librify{% endblock %}
+{% block content %}
     <h1>Book Catalogue</h1>
-    <a href="/books/add">Add New Book</a>
-    <table border="1">
+    <a href="/books/add" class="btn">Add New Book</a>
+    <br><br>
+    <table>
         <tr>
             <th>ISBN</th><th>Title</th>
             <th>Author</th><th>Available</th>
@@ -18,5 +18,4 @@
         </tr>
         {% endfor %}
     </table>
-</body>
-</html>
+{% endblock %}

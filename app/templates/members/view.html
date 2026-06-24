@@ -1,18 +1,11 @@
-<!DOCTYPE html>
-<html>
-
-<head>
-    <title>Member Profile - Librify</title>
-</head>
-
-<body>
+{% extends 'base.html' %}
+{% block title %}Member Profile - Librify{% endblock %}
+{% block content %}
     <h1>{{ member['first_name'] }} {{ member['last_name'] }}</h1>
     <p>Member Code: {{ member['member_code'] }}</p>
     <p>Email: {{ member['email'] }}</p>
     <p>Phone: {{ member['phone'] }}</p>
     <p>Membership Expiry: {{ member['membership_expiry'] }}</p>
     <p>Status: {{ member['status'] }}</p>
-    <a href="/members/">Back to Members</a>
-</body>
-
-</html>
+    <a href="/members/" class="btn">Back to Members</a>
+{% endblock %}

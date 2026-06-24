@@ -1,33 +1,26 @@
-<!DOCTYPE html>
-<html>
-
-<head>
-    <title>Return Book - Librify</title>
-</head>
-
-<body>
+{% extends 'base.html' %}
+{% block title %}Return Book - Librify{% endblock %}
+{% block content %}
     <h1>Return Book</h1>
     {% if fine is not none %}
-    <p>Book returned successfully.</p>
-    {% if fine > 0 %}
-    <p style="color:red">Fine Due: ₹{{ fine }}</p>
-    {% else %}
-    <p style="color:green">No fine. Returned on time.</p>
-    {% endif %}
+        <p>Book returned successfully.</p>
+        {% if fine > 0 %}
+            <p class="fine-due">Fine Due: ₹{{ fine }}</p>
+        {% else %}
+            <p class="fine-clear">No fine. Returned on time.</p>
+        {% endif %}
     {% endif %}
     <form method="POST">
-        <label>Issue ID:
+        <label>Issue ID: 
             <input type="number" name="issue_id" required>
-        </label><br>
+        </label><br><br>
         <label>Condition at Return:
             <select name="condition">
                 <option value="Good">Good</option>
                 <option value="Fair">Fair</option>
                 <option value="Poor">Poor</option>
             </select>
-        </label><br>
-        <button type="submit">Process Return</button>
+        </label><br><br>
+        <button type="submit" class="btn">Process Return</button>
     </form>
-</body>
-
-</html>
+{% endblock %}

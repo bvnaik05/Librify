@@ -1,14 +1,9 @@
-<!DOCTYPE html>
-<html>
-
-<head>
-    <title>Issue Book - Librify</title>
-</head>
-
-<body>
+{% extends 'base.html' %}
+{% block title %}Issue Book - Librify{% endblock %}
+{% block content %}
     <h1>Issue Book</h1>
     <form method="POST">
-        <label>Member ID:
+        <label>Member:
             <select name="member_id">
                 {% for m in members %}
                 <option value="{{ m['id'] }}">
@@ -16,13 +11,12 @@
                 </option>
                 {% endfor %}
             </select>
-        </label><br>
-        <label>Copy ID:
+        </label><br><br>
+        <label>Copy ID: 
             <input type="number" name="copy_id" required>
-        </label><br>
-        <button type="submit">Issue Book</button>
+        </label><br><br>
+        <button type="submit" class="btn">Issue Book</button>
     </form>
+    <br>
     <a href="/books/">View Books</a>
-</body>
-
-</html>
+{% endblock %}
