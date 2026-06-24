@@ -1,4 +1,4 @@
-from flask import Flask
+from flask import Flask, redirect
 from app.config import Config
 from app.database import init_db
 
