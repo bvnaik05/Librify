@@ -17,4 +17,7 @@ def create_app():
     def index():
         return 'Librify is running'
 
+    from app.routes.circulation import circ_bp
+    app.register_blueprint(circ_bp)
+
     return app

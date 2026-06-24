@@ -1,0 +1,72 @@
+from app.database import get_db
+
+def get_available_copies(book_id):
+    db = get_db()
+    return db.execute('''
+        SELECT id, condition, location 
+        FROM copies 
+        WHERE book_id = ? AND status = 'Available'
+    ''', (book_id,)).fetchall()
+
+def create_issue(copy_id, member_id, issued_by, issue_date, due_date):
+    db = get_db()
+    db.execute('''
+        INSERT INTO book_issues 
+        (copy_id, member_id, issued_by, issue_date, due_date)
+        VALUES (?, ?, ?, ?, ?)
+    ''', (copy_id, member_id, issued_by, issue_date, due_date))
+    db.execute(
+        "UPDATE copies SET status = 'Issued' WHERE id = ?", 
+        (copy_id,)
+    )
+    db.execute('''
+        UPDATE books SET available_copies = available_copies - 1
+        WHERE id = (SELECT book_id FROM copies WHERE id = ?)
+    ''', (copy_id,))
+    db.commit()
+
+def get_active_issue(issue_id):
+    db = get_db()
+    return db.execute('''
+        SELECT bi.*, m.first_name, m.last_name, m.id as member_id,
+               b.title, b.id as book_id
+        FROM book_issues bi
+        JOIN members m ON bi.member_id = m.id
+        JOIN copies c ON bi.copy_id = c.id
+        JOIN books b ON c.book_id = b.id
+        WHERE bi.id = ? AND bi.status = 'Active'
+    ''', (issue_id,)).fetchone()
+
+def create_return(issue_id, return_date, condition_at_return, 
+                  processed_by, copy_id, notes=''):
+    db = get_db()
+    db.execute('''
+        INSERT INTO book_returns 
+        (issue_id, return_date, condition_at_return, processed_by, notes)
+        VALUES (?, ?, ?, ?, ?)
+    ''', (issue_id, return_date, condition_at_return, processed_by, notes))
+    db.execute(
+        "UPDATE copies SET status = 'Available', condition = ? WHERE id = ?",
+        (condition_at_return, copy_id)
+    )
+    db.execute(
+        "UPDATE book_issues SET status = 'Returned' WHERE id = ?",
+        (issue_id,)
+    )
+    db.execute('''
+        UPDATE books SET available_copies = available_copies + 1
+        WHERE id = (SELECT book_id FROM copies WHERE id = ?)
+    ''', (copy_id,))
+    db.commit()
+
+def get_member_issues(member_id):
+    db = get_db()
+    return db.execute('''
+        SELECT bi.id, bi.issue_date, bi.due_date, bi.status,
+               b.title, b.isbn
+        FROM book_issues bi
+        JOIN copies c ON bi.copy_id = c.id
+        JOIN books b ON c.book_id = b.id
+        WHERE bi.member_id = ?
+        ORDER BY bi.issue_date DESC
+    ''', (member_id,)).fetchall()

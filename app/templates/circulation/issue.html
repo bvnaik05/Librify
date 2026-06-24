@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html>
+
+<head>
+    <title>Issue Book - Librify</title>
+</head>
+
+<body>
+    <h1>Issue Book</h1>
+    <form method="POST">
+        <label>Member ID:
+            <select name="member_id">
+                {% for m in members %}
+                <option value="{{ m['id'] }}">
+                    {{ m['member_code'] }} - {{ m['first_name'] }}
+                </option>
+                {% endfor %}
+            </select>
+        </label><br>
+        <label>Copy ID:
+            <input type="number" name="copy_id" required>
+        </label><br>
+        <button type="submit">Issue Book</button>
+    </form>
+    <a href="/books/">View Books</a>
+</body>
+
+</html>

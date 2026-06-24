@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html>
+
+<head>
+    <title>Return Book - Librify</title>
+</head>
+
+<body>
+    <h1>Return Book</h1>
+    {% if fine is not none %}
+    <p>Book returned successfully.</p>
+    {% if fine > 0 %}
+    <p style="color:red">Fine Due: ₹{{ fine }}</p>
+    {% else %}
+    <p style="color:green">No fine. Returned on time.</p>
+    {% endif %}
+    {% endif %}
+    <form method="POST">
+        <label>Issue ID:
+            <input type="number" name="issue_id" required>
+        </label><br>
+        <label>Condition at Return:
+            <select name="condition">
+                <option value="Good">Good</option>
+                <option value="Fair">Fair</option>
+                <option value="Poor">Poor</option>
+            </select>
+        </label><br>
+        <button type="submit">Process Return</button>
+    </form>
+</body>
+
+</html>
