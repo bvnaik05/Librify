@@ -36,3 +36,12 @@ def add_member(data):
 
 def get_member_history(member_id):
     return member_repository.get_member_history(member_id)
+
+def join_waitlist(book_id, member_id):
+    member_repository.add_to_waitlist(book_id, member_id)
+
+def get_waitlist_for_book(book_id):
+    return member_repository.get_waitlist_for_book(book_id)
+
+def get_member_waitlist(member_id):
+    return member_repository.get_member_waitlist(member_id)

@@ -45,3 +45,57 @@ def get_member_history(member_id):
         WHERE bi.member_id = ?
         ORDER BY bi.issue_date DESC
     ''', (member_id,)).fetchall()
+
+
+def add_to_waitlist(book_id, member_id):
+    db = get_db()
+    existing = db.execute('''
+        SELECT id FROM waitlist 
+        WHERE book_id = ? AND member_id = ? AND status = 'Waiting'
+    ''', (book_id, member_id)).fetchone()
+    if existing:
+        raise ValueError("Member is already on waitlist for this book")
+    db.execute('''
+        INSERT INTO waitlist (book_id, member_id, requested_date, status)
+        VALUES (?, ?, date('now'), 'Waiting')
+    ''', (book_id, member_id))
+    db.commit()
+
+def get_waitlist_for_book(book_id):
+    db = get_db()
+    return db.execute('''
+        SELECT w.id, w.requested_date, w.status,
+               m.first_name, m.last_name, m.member_code, m.phone
+        FROM waitlist w
+        JOIN members m ON w.member_id = m.id
+        WHERE w.book_id = ?
+        ORDER BY w.requested_date ASC
+    ''', (book_id,)).fetchall()
+
+def get_member_waitlist(member_id):
+    db = get_db()
+    return db.execute('''
+        SELECT w.id, w.requested_date, w.status,
+               b.title, b.isbn, b.available_copies
+        FROM waitlist w
+        JOIN books b ON w.book_id = b.id
+        WHERE w.member_id = ?
+        ORDER BY w.requested_date DESC
+    ''', (member_id,)).fetchall()
+
+def notify_next_on_waitlist(book_id):
+    db = get_db()
+    next_in_line = db.execute('''
+        SELECT id FROM waitlist
+        WHERE book_id = ? AND status = 'Waiting'
+        ORDER BY requested_date ASC
+        LIMIT 1
+    ''', (book_id,)).fetchone()
+    if next_in_line:
+        db.execute(
+            "UPDATE waitlist SET status = 'Notified' WHERE id = ?",
+            (next_in_line['id'],)
+        )
+        db.commit()
+        return True
+    return False

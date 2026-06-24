@@ -7,30 +7,25 @@
     <p>Phone: {{ member['phone'] }}</p>
     <p>Membership Expiry: {{ member['membership_expiry'] }}</p>
     <p>Status: {{ member['status'] }}</p>
-    <br>
+
     <h2>Borrowing History</h2>
     {% if history %}
     <table>
         <tr>
-            <th>Issue ID</th><th>Title</th><th>Issue Date</th>
-            <th>Due Date</th><th>Return Date</th>
-            <th>Status</th><th>Fine</th>
+            <th>Title</th><th>Issue Date</th><th>Due Date</th>
+            <th>Return Date</th><th>Status</th><th>Fine</th>
         </tr>
-        {% for record in history %}
+        {% for r in history %}
         <tr>
-            <td>{{ record['id'] }}</td>
-            <td>{{ record['title'] }}</td>
-            <td>{{ record['issue_date'] }}</td>
-            <td>{{ record['due_date'] }}</td>
-            <td>{{ record['return_date'] or 'Not returned' }}</td>
-            <td>{{ record['status'] }}</td>
+            <td>{{ r['title'] }}</td>
+            <td>{{ r['issue_date'] }}</td>
+            <td>{{ r['due_date'] }}</td>
+            <td>{{ r['return_date'] or 'Not returned' }}</td>
+            <td>{{ r['status'] }}</td>
             <td>
-                {% if record['fine_amount'] %}
-                    ₹{{ record['fine_amount'] }} 
-                    ({{ record['fine_status'] }})
-                {% else %}
-                    —
-                {% endif %}
+                {% if r['fine_amount'] %}
+                    ₹{{ r['fine_amount'] }} ({{ r['fine_status'] }})
+                {% else %} — {% endif %}
             </td>
         </tr>
         {% endfor %}
@@ -38,6 +33,27 @@
     {% else %}
         <p>No borrowing history.</p>
     {% endif %}
+
+    <h2>Waitlist</h2>
+    {% if waitlist %}
+    <table>
+        <tr>
+            <th>Book</th><th>Requested</th>
+            <th>Available Copies</th><th>Status</th>
+        </tr>
+        {% for w in waitlist %}
+        <tr>
+            <td>{{ w['title'] }}</td>
+            <td>{{ w['requested_date'] }}</td>
+            <td>{{ w['available_copies'] }}</td>
+            <td>{{ w['status'] }}</td>
+        </tr>
+        {% endfor %}
+    </table>
+    {% else %}
+        <p>Not on any waitlist.</p>
+    {% endif %}
+
     <br>
     <a href="/members/" class="btn">Back to Members</a>
 {% endblock %}

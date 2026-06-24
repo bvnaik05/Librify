@@ -1,29 +1,34 @@
 {% extends 'base.html' %}
 {% block title %}Books - Librify{% endblock %}
 {% block content %}
-<h1>Book Catalogue</h1>
-<a href="/books/add" class="btn">Add New Book</a>
-<br><br>
-<table>
-    <tr>
-        <th>ISBN</th>
-        <th>Title</th>
-        <th>Author</th>
-        <th>Available</th>
-        <th>Actions</th>
-    </tr>
-    {% for book in books %}
-    <tr>
-        <td>{{ book['isbn'] }}</td>
-        <td>{{ book['title'] }}</td>
-        <td>{{ book['author'] }}</td>
-        <td>{{ book['available_copies'] }}</td>
-        <td>
-            <a href="/books/{{ book['id'] }}/copies">
-                Manage Copies
-            </a>
-        </td>
-    </tr>
-    {% endfor %}
-</table>
+    <h1>Book Catalogue</h1>
+    <a href="/books/add" class="btn">Add New Book</a>
+    <br><br>
+    <table>
+        <tr>
+            <th>ISBN</th><th>Title</th><th>Author</th>
+            <th>Available</th><th>Actions</th>
+        </tr>
+        {% for book in books %}
+        <tr>
+            <td>{{ book['isbn'] }}</td>
+            <td>{{ book['title'] }}</td>
+            <td>{{ book['author'] }}</td>
+            <td>{{ book['available_copies'] }}</td>
+            <td>
+                <a href="/books/{{ book['id'] }}/copies">Copies</a>
+                {% if book['available_copies'] == 0 %}
+                | <form method="POST" action="/members/waitlist/add"
+                        style="display:inline">
+                    <input type="hidden" name="book_id" 
+                           value="{{ book['id'] }}">
+                    <input type="number" name="member_id" 
+                           placeholder="Member ID" style="width:80px">
+                    <button type="submit">Join Waitlist</button>
+                  </form>
+                {% endif %}
+            </td>
+        </tr>
+        {% endfor %}
+    </table>
 {% endblock %}

@@ -39,3 +39,17 @@ def return_book():
             error = str(e)
     return render_template('circulation/return.html',
                            fine=fine, error=error)
+
+@circ_bp.route('/fines')
+@login_required
+def fines_list():
+    from app.repositories import circulation_repository
+    fines = circulation_repository.get_unpaid_fines()
+    return render_template('circulation/fines.html', fines=fines)
+
+@circ_bp.route('/fines/<int:fine_id>/pay', methods=['POST'])
+@login_required
+def pay_fine(fine_id):
+    from app.repositories import circulation_repository
+    circulation_repository.mark_fine_paid(fine_id, session['user_id'])
+    return redirect(url_for('circulation.fines_list'))

@@ -61,4 +61,7 @@ def return_book(issue_id, condition_at_return, processed_by=1, notes=''):
                 amount=fine_amount
             )
 
+    # Notify next person on waitlist for this book
+    member_repository.notify_next_on_waitlist(issue['book_id'])
+
     return fine_amount

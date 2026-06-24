@@ -89,3 +89,46 @@ def get_return_id_for_issue(issue_id):
         (issue_id,)
     ).fetchone()
     return result['id'] if result else None
+
+
+def get_unpaid_fines():
+    db = get_db()
+    return db.execute('''
+        SELECT f.id, f.amount, f.fine_type, f.status,
+               m.first_name, m.last_name, m.member_code,
+               b.title, br.return_date
+        FROM fines f
+        JOIN members m ON f.member_id = m.id
+        JOIN book_returns br ON f.return_id = br.id
+        JOIN book_issues bi ON br.issue_id = bi.id
+        JOIN copies c ON bi.copy_id = c.id
+        JOIN books b ON c.book_id = b.id
+        WHERE f.status = 'Unpaid'
+        ORDER BY br.return_date DESC
+    ''').fetchall()
+
+def mark_fine_paid(fine_id, collected_by):
+    db = get_db()
+    db.execute('''
+        UPDATE fines 
+        SET status = 'Paid', 
+            paid_date = date('now'),
+            collected_by = ?
+        WHERE id = ?
+    ''', (collected_by, fine_id))
+    db.commit()
+
+def get_member_fines(member_id):
+    db = get_db()
+    return db.execute('''
+        SELECT f.id, f.amount, f.fine_type, 
+               f.status, f.paid_date,
+               b.title, br.return_date
+        FROM fines f
+        JOIN book_returns br ON f.return_id = br.id
+        JOIN book_issues bi ON br.issue_id = bi.id
+        JOIN copies c ON bi.copy_id = c.id
+        JOIN books b ON c.book_id = b.id
+        WHERE f.member_id = ?
+        ORDER BY br.return_date DESC
+    ''', (member_id,)).fetchall()

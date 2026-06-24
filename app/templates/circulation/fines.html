@@ -1,0 +1,32 @@
+{% extends 'base.html' %}
+{% block title %}Unpaid Fines - Librify{% endblock %}
+{% block content %}
+    <h1>Unpaid Fines</h1>
+    {% if fines %}
+    <table>
+        <tr>
+            <th>Member</th><th>Book</th><th>Type</th>
+            <th>Amount</th><th>Return Date</th><th>Action</th>
+        </tr>
+        {% for fine in fines %}
+        <tr>
+            <td>{{ fine['member_code'] }} — 
+                {{ fine['first_name'] }} {{ fine['last_name'] }}
+            </td>
+            <td>{{ fine['title'] }}</td>
+            <td>{{ fine['fine_type'] }}</td>
+            <td class="fine-due">₹{{ fine['amount'] }}</td>
+            <td>{{ fine['return_date'] }}</td>
+            <td>
+                <form method="POST" 
+                      action="/circulation/fines/{{ fine['id'] }}/pay">
+                    <button type="submit" class="btn">Mark Paid</button>
+                </form>
+            </td>
+        </tr>
+        {% endfor %}
+    </table>
+    {% else %}
+        <p style="color:green">No unpaid fines.</p>
+    {% endif %}
+{% endblock %}
