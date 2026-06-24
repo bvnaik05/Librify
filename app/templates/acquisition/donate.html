@@ -3,9 +3,12 @@
 {% block content %}
     <h1>Record Book Donation</h1>
     {% if error %}<p style="color:red">{{ error }}</p>{% endif %}
+
+    <h2>Step 1 — Select Existing Book or Add New</h2>
     <form method="POST">
-        <label>Book:
+        <label>Existing Book (optional):
             <select name="book_id">
+                <option value="">-- New Book (fill below) --</option>
                 {% for book in books %}
                 <option value="{{ book['id'] }}">
                     {{ book['title'] }} ({{ book['isbn'] }})
@@ -13,6 +16,17 @@
                 {% endfor %}
             </select>
         </label><br><br>
+
+        <fieldset>
+            <legend>New Book Details (only if not in catalogue)</legend>
+            <label>ISBN: <input type="text" name="isbn"></label><br><br>
+            <label>Title: <input type="text" name="title"></label><br><br>
+            <label>Author: <input type="text" name="author"></label><br><br>
+            <label>Edition: <input type="text" name="edition"></label><br><br>
+        </fieldset>
+        <br>
+
+        <h2>Step 2 — Donor Details</h2>
         <label>Donor Name: 
             <input type="text" name="donor_name" required>
         </label><br><br>

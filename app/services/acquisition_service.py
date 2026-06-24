@@ -2,44 +2,86 @@ from app.repositories import acquisition_repository, book_repository
 from app.database import get_db
 from datetime import date
 
-def donate_book(book_id, donor_name, donor_phone,
-                received_by, condition='Good', 
-                location='', notes=''):
+def donate_book(form_data, received_by):
+    donor_name = form_data.get('donor_name', '').strip()
     if not donor_name:
         raise ValueError("Donor name is required")
-    
-    # Add the physical copy first
-    book_repository.add_copy(book_id, condition, location)
-    
-    # Get the copy id that was just created
+
+    book_id = form_data.get('book_id', '').strip()
+
+    # Case 1 — existing book selected
+    if book_id:
+        final_book_id = int(book_id)
+
+    # Case 2 — new book, must have isbn, title, author
+    else:
+        isbn = form_data.get('isbn', '').strip()
+        title = form_data.get('title', '').strip()
+        author = form_data.get('author', '').strip()
+
+        if not isbn or not title or not author:
+            raise ValueError(
+                "For a new book, ISBN, Title and Author are required"
+            )
+
+        # Check if ISBN already exists
+        db = get_db()
+        existing = db.execute(
+            'SELECT id FROM books WHERE isbn = ?', (isbn,)
+        ).fetchone()
+
+        if existing:
+            final_book_id = existing['id']
+        else:
+            book_repository.add_book(
+                isbn=isbn,
+                title=title,
+                author=author,
+                publisher_id=None,
+                category_id=None,
+                edition=form_data.get('edition', '').strip()
+            )
+            db = get_db()
+            new_book = db.execute(
+                'SELECT id FROM books WHERE isbn = ?', (isbn,)
+            ).fetchone()
+            final_book_id = new_book['id']
+
+    # Add physical copy
+    condition = form_data.get('condition', 'Good')
+    location = form_data.get('location', '').strip()
+    book_repository.add_copy(final_book_id, condition, location)
+
+    # Get the copy just created
     db = get_db()
     copy = db.execute(
         'SELECT id FROM copies WHERE book_id = ? ORDER BY id DESC LIMIT 1',
-        (book_id,)
+        (final_book_id,)
     ).fetchone()
-    
+
+    # Record donation
     acquisition_repository.record_donation(
         copy_id=copy['id'],
         donor_name=donor_name,
-        donor_phone=donor_phone,
+        donor_phone=form_data.get('donor_phone', '').strip(),
         donation_date=date.today().isoformat(),
         received_by=received_by,
-        notes=notes
+        notes=form_data.get('notes', '').strip()
     )
 
 def purchase_book(book_id, vendor_name, cost, invoice_number,
                   purchased_by, condition='Good', location=''):
     if not vendor_name or not cost:
         raise ValueError("Vendor name and cost are required")
-    
+
     book_repository.add_copy(book_id, condition, location)
-    
+
     db = get_db()
     copy = db.execute(
         'SELECT id FROM copies WHERE book_id = ? ORDER BY id DESC LIMIT 1',
         (book_id,)
     ).fetchone()
-    
+
     acquisition_repository.record_purchase(
         copy_id=copy['id'],
         vendor_name=vendor_name,

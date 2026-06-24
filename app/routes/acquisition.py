@@ -11,13 +11,8 @@ def donate():
     if request.method == 'POST':
         try:
             acquisition_service.donate_book(
-                book_id=request.form['book_id'],
-                donor_name=request.form['donor_name'],
-                donor_phone=request.form.get('donor_phone', ''),
-                received_by=session['user_id'],
-                condition=request.form.get('condition', 'Good'),
-                location=request.form.get('location', ''),
-                notes=request.form.get('notes', '')
+                form_data=request.form,
+                received_by=session['user_id']
             )
             return redirect(url_for('acquisition.donations_list'))
         except Exception as e:
