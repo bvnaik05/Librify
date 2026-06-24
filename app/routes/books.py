@@ -15,3 +15,9 @@ def add_book():
         book_service.add_book(request.form)
         return redirect(url_for('books.list_books'))
     return render_template('books/add.html')
+
+@books_bp.route('/search')
+def search():
+    query = request.args.get('q', '')
+    results = book_service.search_books(query)
+    return render_template('books/search.html', results=results, query=query)

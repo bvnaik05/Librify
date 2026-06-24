@@ -16,3 +16,9 @@ def add_book(data):
         category_id=data.get('category_id'),
         edition=data.get('edition')
     )
+
+def search_books(query):
+    if not query or not query.strip():
+        return []
+    return book_repository.search_books(query.strip())
+    
