@@ -2,106 +2,140 @@
 {% block title %}Dashboard · Librify{% endblock %}
 
 {% block content %}
-<!-- Sticky issue / return bar -->
-<div style="position:sticky; top:0; z-index:20; background:#f5f4f0; padding:0.875rem 0 0.875rem; margin-bottom:2rem; border-bottom:1px solid #e5e3de;">
-  <div style="display:grid; grid-template-columns:1fr 1fr; gap:1rem;">
 
-    <!-- Issue -->
-    <div style="background:#fff; border:1px solid #e5e3de; border-radius:6px; padding:1rem 1.25rem;">
-      <p style="font-size:0.7rem; letter-spacing:0.06em; text-transform:uppercase; color:#888; margin-bottom:0.75rem;">Issue Book</p>
-      <div style="display:flex; gap:0.5rem; align-items:flex-end;">
-        <div style="flex:1;">
-          <label style="display:block; font-size:0.72rem; color:#999; margin-bottom:0.2rem;">Copy ID</label>
-          <input id="q-copy-id" type="number" placeholder="#"
-            style="width:100%;padding:0.4rem 0.6rem;border:1px solid #d1cfc9;border-radius:4px;font-size:0.9rem;font-family:'EB Garamond',Georgia,serif;background:#fafaf8;outline:none;" />
-        </div>
-        <div style="flex:1;">
-          <label style="display:block; font-size:0.72rem; color:#999; margin-bottom:0.2rem;">Member ID</label>
-          <input id="q-member-id" type="number" placeholder="#"
-            style="width:100%;padding:0.4rem 0.6rem;border:1px solid #d1cfc9;border-radius:4px;font-size:0.9rem;font-family:'EB Garamond',Georgia,serif;background:#fafaf8;outline:none;" />
-        </div>
-        <button onclick="quickIssue()"
-          style="padding:0.4rem 1rem;background:#111;color:#fff;border:none;border-radius:4px;font-size:0.875rem;cursor:pointer;font-family:'EB Garamond',Georgia,serif;white-space:nowrap;">
-          Issue
-        </button>
-      </div>
-      <div id="q-issue-msg" style="display:none;font-size:0.8rem;margin-top:0.5rem;padding:0.35rem 0.6rem;border-radius:4px;"></div>
-    </div>
-
-    <!-- Return -->
-    <div style="background:#fff; border:1px solid #e5e3de; border-radius:6px; padding:1rem 1.25rem;">
-      <p style="font-size:0.7rem; letter-spacing:0.06em; text-transform:uppercase; color:#888; margin-bottom:0.75rem;">Return Book</p>
-      <div style="display:flex; gap:0.5rem; align-items:flex-end;">
-        <div style="flex:1;">
-          <label style="display:block; font-size:0.72rem; color:#999; margin-bottom:0.2rem;">Issue ID</label>
-          <input id="q-issue-id" type="number" placeholder="#"
-            style="width:100%;padding:0.4rem 0.6rem;border:1px solid #d1cfc9;border-radius:4px;font-size:0.9rem;font-family:'EB Garamond',Georgia,serif;background:#fafaf8;outline:none;" />
-        </div>
-        <div style="flex:1;">
-          <label style="display:block; font-size:0.72rem; color:#999; margin-bottom:0.2rem;">Condition</label>
-          <select id="q-condition"
-            style="width:100%;padding:0.4rem 0.6rem;border:1px solid #d1cfc9;border-radius:4px;font-size:0.9rem;font-family:'EB Garamond',Georgia,serif;background:#fafaf8;">
-            <option>Good</option><option>Fair</option><option>Poor</option>
-          </select>
-        </div>
-        <button onclick="quickReturn(false)"
-          style="padding:0.4rem 1rem;background:#111;color:#fff;border:none;border-radius:4px;font-size:0.875rem;cursor:pointer;font-family:'EB Garamond',Georgia,serif;white-space:nowrap;">
-          Return
-        </button>
-      </div>
-      <!-- Fine confirmation -->
-      <div id="q-fine-panel" style="display:none;margin-top:0.6rem;padding:0.5rem 0.6rem;background:#f5f4f0;border-radius:4px;font-size:0.82rem;">
-        <span id="q-fine-msg" style="color:#333;"></span>
-        <div style="display:flex;gap:0.4rem;margin-top:0.4rem;">
-          <button onclick="quickReturn(true)"
-            style="flex:1;padding:0.35rem 0.5rem;background:#111;color:#fff;border:none;border-radius:4px;font-size:0.8rem;cursor:pointer;font-family:'EB Garamond',Georgia,serif;">
-            Fine Collected — Confirm Return
-          </button>
-          <button onclick="clearReturnFine()"
-            style="padding:0.35rem 0.6rem;background:#fff;color:#555;border:1px solid #d1cfc9;border-radius:4px;font-size:0.8rem;cursor:pointer;font-family:'EB Garamond',Georgia,serif;">
-            Cancel
-          </button>
-        </div>
-      </div>
-      <div id="q-return-msg" style="display:none;font-size:0.8rem;margin-top:0.5rem;padding:0.35rem 0.6rem;border-radius:4px;"></div>
-    </div>
-
+<!-- Page header with action buttons -->
+<div style="display:flex;align-items:baseline;justify-content:space-between;margin-bottom:2rem;">
+  <div>
+    <h1 style="font-size:1.75rem;color:#111;">Overview</h1>
+  </div>
+  <div style="display:flex;gap:0.5rem;">
+    <button onclick="openModal('issue-modal')"
+      style="padding:0.4rem 1rem;background:#111;color:#fff;border:none;border-radius:4px;font-size:0.875rem;cursor:pointer;font-family:'EB Garamond',Georgia,serif;">
+      Issue Book
+    </button>
+    <button onclick="openModal('return-modal')"
+      style="padding:0.4rem 1rem;background:#fff;color:#333;border:1px solid #d1cfc9;border-radius:4px;font-size:0.875rem;cursor:pointer;font-family:'EB Garamond',Georgia,serif;">
+      Return Book
+    </button>
   </div>
 </div>
 
-<!-- Stat row — 4 cards, no separate "Unpaid Fines" card -->
-<div style="display:grid; grid-template-columns:repeat(4,1fr); gap:1px; background:#e5e3de; border:1px solid #e5e3de; border-radius:6px; overflow:hidden; margin-bottom:2rem;">
-  <div style="background:#fff; padding:1.25rem 1.5rem;">
-    <p style="font-size:0.7rem; color:#888; letter-spacing:0.06em; text-transform:uppercase; margin-bottom:0.4rem;">Titles</p>
-    <p id="s-books" style="font-size:2rem; color:#111;">—</p>
+<!-- Stat row -->
+<div style="display:grid;grid-template-columns:repeat(4,1fr);gap:1px;background:#e5e3de;border:1px solid #e5e3de;border-radius:6px;overflow:hidden;margin-bottom:2rem;">
+  <div style="background:#fff;padding:1.25rem 1.5rem;">
+    <p style="font-size:0.7rem;color:#888;letter-spacing:0.06em;text-transform:uppercase;margin-bottom:0.4rem;">Titles</p>
+    <p id="s-books" style="font-size:2rem;color:#111;">—</p>
   </div>
-  <div style="background:#fff; padding:1.25rem 1.5rem;">
-    <p style="font-size:0.7rem; color:#888; letter-spacing:0.06em; text-transform:uppercase; margin-bottom:0.4rem;">Available</p>
-    <p id="s-available" style="font-size:2rem; color:#111;">—</p>
+  <div style="background:#fff;padding:1.25rem 1.5rem;">
+    <p style="font-size:0.7rem;color:#888;letter-spacing:0.06em;text-transform:uppercase;margin-bottom:0.4rem;">Available</p>
+    <p id="s-available" style="font-size:2rem;color:#111;">—</p>
   </div>
-  <div style="background:#fff; padding:1.25rem 1.5rem;">
-    <p style="font-size:0.7rem; color:#888; letter-spacing:0.06em; text-transform:uppercase; margin-bottom:0.4rem;">Overdue</p>
-    <p id="s-overdue" style="font-size:2rem; color:#111;">—</p>
-    <p id="s-overdue-sub" style="font-size:0.72rem; color:#aaa; margin-top:0.2rem;">—</p>
+  <div style="background:#fff;padding:1.25rem 1.5rem;">
+    <p style="font-size:0.7rem;color:#888;letter-spacing:0.06em;text-transform:uppercase;margin-bottom:0.4rem;">Overdue</p>
+    <p id="s-overdue" style="font-size:2rem;color:#111;">—</p>
+    <p id="s-overdue-sub" style="font-size:0.72rem;color:#aaa;margin-top:0.2rem;">—</p>
   </div>
-  <div style="background:#fff; padding:1.25rem 1.5rem;">
-    <p style="font-size:0.7rem; color:#888; letter-spacing:0.06em; text-transform:uppercase; margin-bottom:0.4rem;">Members</p>
-    <p id="s-members" style="font-size:2rem; color:#111;">—</p>
+  <div style="background:#fff;padding:1.25rem 1.5rem;">
+    <p style="font-size:0.7rem;color:#888;letter-spacing:0.06em;text-transform:uppercase;margin-bottom:0.4rem;">Members</p>
+    <p id="s-members" style="font-size:2rem;color:#111;">—</p>
   </div>
 </div>
 
 <!-- Overdue table -->
-<div style="margin-bottom:0.75rem; display:flex; align-items:baseline; justify-content:space-between;">
-  <h2 style="font-size:1.1rem; color:#111;">Overdue</h2>
-  <span id="overdue-count" style="font-size:0.8rem; color:#888;">—</span>
+<div style="margin-bottom:0.75rem;display:flex;align-items:baseline;justify-content:space-between;">
+  <h2 style="font-size:1.1rem;color:#111;">Overdue</h2>
+  <span id="overdue-count" style="font-size:0.8rem;color:#888;">—</span>
 </div>
-<div style="border:1px solid #e5e3de; border-radius:6px; overflow:hidden;">
-  <div id="overdue-table" style="padding:1.25rem; font-size:0.875rem; color:#888;">Loading…</div>
+<div style="border:1px solid #e5e3de;border-radius:6px;overflow:hidden;">
+  <div id="overdue-table" style="padding:1.25rem;font-size:0.875rem;color:#888;">Loading…</div>
 </div>
+
+
+<!-- ── Issue Modal ─────────────────────────────────────────────── -->
+<div id="issue-modal" class="modal-overlay hidden">
+  <div style="background:#fff;border-radius:6px;width:100%;max-width:400px;padding:2rem;">
+    <div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:1.25rem;">
+      <h2 style="font-size:1.2rem;color:#111;">Issue Book</h2>
+      <button onclick="closeIssueModal()" style="background:none;border:none;cursor:pointer;color:#aaa;font-size:1.1rem;">✕</button>
+    </div>
+
+    <!-- Member search -->
+    <div style="margin-bottom:0.9rem;position:relative;">
+      <label style="display:block;font-size:0.75rem;color:#666;margin-bottom:0.25rem;">Member</label>
+      <input id="i-member-q" placeholder="Search by name…" autocomplete="off" oninput="memberSearch('i')"
+        style="width:100%;padding:0.45rem 0.7rem;border:1px solid #d1cfc9;border-radius:4px;font-size:0.95rem;font-family:'EB Garamond',Georgia,serif;background:#fafaf8;outline:none;box-sizing:border-box;" />
+      <div id="i-member-chip" style="display:none;margin-top:0.35rem;align-items:center;gap:0.4rem;font-size:0.85rem;color:#333;padding:0.3rem 0.5rem;background:#f5f4f0;border-radius:4px;">
+        <span id="i-member-label" style="flex:1;"></span>
+        <button onclick="clearMember('i')" style="background:none;border:none;color:#aaa;cursor:pointer;padding:0;">✕</button>
+      </div>
+      <div id="i-member-drop" style="display:none;position:absolute;left:0;right:0;top:calc(100% + 2px);background:#fff;border:1px solid #d1cfc9;border-radius:4px;z-index:50;max-height:180px;overflow-y:auto;box-shadow:0 4px 12px rgba(0,0,0,0.1);"></div>
+    </div>
+
+    <!-- Book search -->
+    <div style="margin-bottom:1rem;position:relative;">
+      <label style="display:block;font-size:0.75rem;color:#666;margin-bottom:0.25rem;">Book Title</label>
+      <input id="i-book-q" placeholder="Search by title…" autocomplete="off" oninput="bookSearch()"
+        style="width:100%;padding:0.45rem 0.7rem;border:1px solid #d1cfc9;border-radius:4px;font-size:0.95rem;font-family:'EB Garamond',Georgia,serif;background:#fafaf8;outline:none;box-sizing:border-box;" />
+      <div id="i-book-chip" style="display:none;margin-top:0.35rem;align-items:center;gap:0.4rem;font-size:0.85rem;color:#333;padding:0.3rem 0.5rem;background:#f5f4f0;border-radius:4px;">
+        <span id="i-book-label" style="flex:1;"></span>
+        <button onclick="clearBook()" style="background:none;border:none;color:#aaa;cursor:pointer;padding:0;">✕</button>
+      </div>
+      <div id="i-book-drop" style="display:none;position:absolute;left:0;right:0;top:calc(100% + 2px);background:#fff;border:1px solid #d1cfc9;border-radius:4px;z-index:50;max-height:180px;overflow-y:auto;box-shadow:0 4px 12px rgba(0,0,0,0.1);"></div>
+    </div>
+
+    <button onclick="quickIssue()"
+      style="width:100%;padding:0.5rem;background:#111;color:#fff;border:none;border-radius:4px;font-size:0.875rem;cursor:pointer;font-family:'EB Garamond',Georgia,serif;">
+      Issue
+    </button>
+    <div id="q-issue-msg" style="display:none;font-size:0.82rem;margin-top:0.6rem;padding:0.4rem 0.65rem;border-radius:4px;"></div>
+  </div>
+</div>
+
+
+<!-- ── Return Modal ────────────────────────────────────────────── -->
+<div id="return-modal" class="modal-overlay hidden">
+  <div style="background:#fff;border-radius:6px;width:100%;max-width:460px;padding:2rem;">
+    <div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:1.25rem;">
+      <h2 style="font-size:1.2rem;color:#111;">Return Book</h2>
+      <button onclick="closeReturnModal()" style="background:none;border:none;cursor:pointer;color:#aaa;font-size:1.1rem;">✕</button>
+    </div>
+
+    <!-- Member search -->
+    <div style="margin-bottom:0.9rem;position:relative;">
+      <label style="display:block;font-size:0.75rem;color:#666;margin-bottom:0.25rem;">Member</label>
+      <input id="r-member-q" placeholder="Search by name…" autocomplete="off" oninput="memberSearch('r')"
+        style="width:100%;padding:0.45rem 0.7rem;border:1px solid #d1cfc9;border-radius:4px;font-size:0.95rem;font-family:'EB Garamond',Georgia,serif;background:#fafaf8;outline:none;box-sizing:border-box;" />
+      <div id="r-member-chip" style="display:none;margin-top:0.35rem;align-items:center;gap:0.4rem;font-size:0.85rem;color:#333;padding:0.3rem 0.5rem;background:#f5f4f0;border-radius:4px;">
+        <span id="r-member-label" style="flex:1;"></span>
+        <button onclick="clearMember('r')" style="background:none;border:none;color:#aaa;cursor:pointer;padding:0;">✕</button>
+      </div>
+      <div id="r-member-drop" style="display:none;position:absolute;left:0;right:0;top:calc(100% + 2px);background:#fff;border:1px solid #d1cfc9;border-radius:4px;z-index:50;max-height:180px;overflow-y:auto;box-shadow:0 4px 12px rgba(0,0,0,0.1);"></div>
+    </div>
+
+    <!-- Active issues -->
+    <div id="r-issues" style="display:none;border:1px solid #e5e3de;border-radius:4px;max-height:200px;overflow-y:auto;margin-bottom:0.6rem;font-size:0.875rem;"></div>
+
+    <!-- Fine confirmation -->
+    <div id="q-fine-panel" style="display:none;padding:0.6rem 0.75rem;background:#f5f4f0;border-radius:4px;font-size:0.82rem;margin-bottom:0.5rem;">
+      <span id="q-fine-msg" style="color:#333;display:block;margin-bottom:0.5rem;"></span>
+      <div style="display:flex;gap:0.4rem;">
+        <button onclick="confirmReturn(true)"
+          style="flex:1;padding:0.4rem 0.5rem;background:#111;color:#fff;border:none;border-radius:4px;font-size:0.8rem;cursor:pointer;font-family:'EB Garamond',Georgia,serif;">
+          Fine Collected — Confirm Return
+        </button>
+        <button onclick="clearReturnFine()"
+          style="padding:0.4rem 0.75rem;background:#fff;color:#555;border:1px solid #d1cfc9;border-radius:4px;font-size:0.8rem;cursor:pointer;font-family:'EB Garamond',Georgia,serif;">Cancel</button>
+      </div>
+    </div>
+    <div id="q-return-msg" style="display:none;font-size:0.82rem;padding:0.4rem 0.65rem;border-radius:4px;"></div>
+  </div>
+</div>
+
 {% endblock %}
 
 {% block scripts %}
 <script>
+// ── Stats & Overdue ───────────────────────────────────────────────
 async function loadStats() {
   const s = await api('/stats');
   document.getElementById('s-books').textContent = s.total_books;
@@ -120,9 +154,8 @@ async function loadOverdue() {
     api('/overdue'),
     api('/circulation/fines?status=Unpaid')
   ]);
-  const unique = new Set([...active.map(r=>r.member_code), ...fines.map(f=>f.member_code)]).size;
+  const unique = new Set([...active.map(r=>r.member_code),...fines.map(f=>f.member_code)]).size;
   document.getElementById('overdue-count').textContent = unique + ' member' + (unique!==1?'s':'');
-
   if (!active.length && !fines.length) {
     document.getElementById('overdue-table').innerHTML =
       '<p style="text-align:center;color:#aaa;padding:2rem 0;font-size:0.875rem;">All clear.</p>';
@@ -160,73 +193,201 @@ async function loadOverdue() {
   document.getElementById('overdue-table').innerHTML = html;
 }
 
-// ── Quick Issue ───────────────────────────────────────────────────
+// ── Members cache ─────────────────────────────────────────────────
+let _allMembers = [];
+let _memberTimer = {};
+async function loadMembers() { _allMembers = await api('/members'); }
+
+// ── Modal helpers ─────────────────────────────────────────────────
+function openModal(id) { document.getElementById(id).classList.remove('hidden'); }
+
+function closeIssueModal() {
+  document.getElementById('issue-modal').classList.add('hidden');
+  clearMember('i'); clearBook();
+  document.getElementById('q-issue-msg').style.display='none';
+}
+
+function closeReturnModal() {
+  document.getElementById('return-modal').classList.add('hidden');
+  clearMember('r');
+  document.getElementById('r-issues').style.display='none';
+  document.getElementById('q-fine-panel').style.display='none';
+  document.getElementById('q-return-msg').style.display='none';
+}
+
+// ── Member typeahead ──────────────────────────────────────────────
+function memberSearch(prefix) {
+  clearTimeout(_memberTimer[prefix]);
+  _memberTimer[prefix] = setTimeout(() => doMemberSearch(prefix), 160);
+}
+
+function doMemberSearch(prefix) {
+  const q = document.getElementById(prefix+'-member-q').value.toLowerCase().trim();
+  const drop = document.getElementById(prefix+'-member-drop');
+  if (!q) { drop.style.display='none'; return; }
+  const hits = _allMembers.filter(m =>
+    (m.first_name+' '+m.last_name).toLowerCase().includes(q) ||
+    m.member_code.toLowerCase().includes(q)
+  ).slice(0,8);
+  if (!hits.length) { drop.style.display='none'; return; }
+  drop.innerHTML = hits.map(m=>`
+    <div onclick="selectMember('${prefix}',${m.id},'${(m.first_name+' '+m.last_name).replace(/'/g,"\\'")}','${m.member_code}','${m.status}')"
+      style="padding:0.5rem 0.75rem;cursor:pointer;border-bottom:1px solid #f0ede8;display:flex;justify-content:space-between;align-items:center;"
+      onmouseover="this.style.background='#f5f4f0'" onmouseout="this.style.background=''">
+      <span style="color:#111;font-size:0.875rem;">${m.first_name} ${m.last_name} <span style="color:#aaa;font-size:0.78rem;">${m.member_code}</span></span>
+      <span style="font-size:0.75rem;color:${m.status==='Active'?'#555':'#bbb'};">${m.status}</span>
+    </div>`).join('');
+  drop.style.display='block';
+}
+
+function selectMember(prefix, id, name, code, status) {
+  document.getElementById(prefix+'-member-drop').style.display='none';
+  document.getElementById(prefix+'-member-q').style.display='none';
+  document.getElementById(prefix+'-member-label').textContent = name+' · '+code;
+  document.getElementById(prefix+'-member-chip').style.display='flex';
+  if (prefix==='i') _iMemberId=id;
+  if (prefix==='r') { _rMemberId=id; loadActiveIssues(id); }
+}
+
+function clearMember(prefix) {
+  document.getElementById(prefix+'-member-q').style.display='';
+  document.getElementById(prefix+'-member-q').value='';
+  document.getElementById(prefix+'-member-chip').style.display='none';
+  document.getElementById(prefix+'-member-drop').style.display='none';
+  if (prefix==='i') _iMemberId=null;
+  if (prefix==='r') { _rMemberId=null; document.getElementById('r-issues').style.display='none'; }
+}
+
+// ── Book typeahead (issue) ────────────────────────────────────────
+let _bookTimer, _iMemberId=null, _iCopyId=null, _rMemberId=null, _rIssueId=null, _rCondition='Good';
+
+function bookSearch() {
+  clearTimeout(_bookTimer);
+  _bookTimer = setTimeout(doBookSearch, 200);
+}
+
+async function doBookSearch() {
+  const q = document.getElementById('i-book-q').value.trim();
+  const drop = document.getElementById('i-book-drop');
+  if (q.length<2) { drop.style.display='none'; return; }
+  const books = await api('/books/search?q='+encodeURIComponent(q));
+  const avail = books.filter(b=>b.available_copies>0);
+  if (!avail.length) {
+    drop.innerHTML='<p style="padding:0.5rem 0.75rem;color:#aaa;font-size:0.82rem;">No available copies.</p>';
+    drop.style.display='block'; return;
+  }
+  drop.innerHTML = avail.slice(0,8).map(b=>`
+    <div onclick="selectBook(${b.id},'${b.title.replace(/'/g,"\\'")}')"
+      style="padding:0.5rem 0.75rem;cursor:pointer;border-bottom:1px solid #f0ede8;display:flex;justify-content:space-between;align-items:center;"
+      onmouseover="this.style.background='#f5f4f0'" onmouseout="this.style.background=''">
+      <span style="color:#111;font-size:0.875rem;">${b.title} <span style="color:#aaa;font-size:0.78rem;">— ${b.author}</span></span>
+      <span style="font-size:0.75rem;color:#555;">${b.available_copies} avail.</span>
+    </div>`).join('');
+  drop.style.display='block';
+}
+
+async function selectBook(bookId, title) {
+  document.getElementById('i-book-drop').style.display='none';
+  const copies = await api('/books/'+bookId+'/copies');
+  const copy = copies.find(c=>c.status==='Available');
+  if (!copy) { showToast('No available copies','error'); return; }
+  _iCopyId=copy.id;
+  document.getElementById('i-book-q').style.display='none';
+  document.getElementById('i-book-label').textContent=title;
+  document.getElementById('i-book-chip').style.display='flex';
+}
+
+function clearBook() {
+  _iCopyId=null;
+  document.getElementById('i-book-q').style.display='';
+  document.getElementById('i-book-q').value='';
+  document.getElementById('i-book-chip').style.display='none';
+}
+
+// ── Issue ─────────────────────────────────────────────────────────
 async function quickIssue() {
-  const msg = document.getElementById('q-issue-msg');
+  const msg=document.getElementById('q-issue-msg');
+  if (!_iMemberId) { msg.style.display='block';msg.style.background='#fef2f2';msg.style.color='#7f1d1d';msg.textContent='Select a member first';return; }
+  if (!_iCopyId)   { msg.style.display='block';msg.style.background='#fef2f2';msg.style.color='#7f1d1d';msg.textContent='Select a book first';return; }
   try {
-    await api('/circulation/issue', { method:'POST', body: JSON.stringify({
-      copy_id: parseInt(document.getElementById('q-copy-id').value),
-      member_id: parseInt(document.getElementById('q-member-id').value)
-    })});
-    msg.style.display='block'; msg.style.background='#f0fdf4'; msg.style.color='#166534';
-    msg.textContent = 'Issued successfully.';
-    document.getElementById('q-copy-id').value='';
-    document.getElementById('q-member-id').value='';
+    await api('/circulation/issue',{method:'POST',body:JSON.stringify({copy_id:_iCopyId,member_id:_iMemberId})});
+    msg.style.display='block';msg.style.background='#f0fdf4';msg.style.color='#166534';
+    msg.textContent='Issued successfully.';
+    clearMember('i'); clearBook();
     loadOverdue(); loadStats();
-    setTimeout(()=>{ msg.style.display='none'; }, 3000);
+    setTimeout(()=>{ closeIssueModal(); },1500);
   } catch(e) {
-    msg.style.display='block'; msg.style.background='#fef2f2'; msg.style.color='#7f1d1d';
-    msg.textContent = e.message;
+    msg.style.display='block';msg.style.background='#fef2f2';msg.style.color='#7f1d1d';
+    msg.textContent=e.message;
   }
 }
 
-// ── Quick Return ──────────────────────────────────────────────────
-async function quickReturn(fineCollected=false) {
-  const msg = document.getElementById('q-return-msg');
-  const finePanel = document.getElementById('q-fine-panel');
-  msg.style.display='none';
-
-  const res = await fetch('/api/circulation/return', {
-    method:'POST',
-    headers:{'Content-Type':'application/json'},
-    body: JSON.stringify({
-      issue_id: parseInt(document.getElementById('q-issue-id').value),
-      condition: document.getElementById('q-condition').value,
-      fine_collected: fineCollected
-    })
-  });
-  const data = await res.json();
-
-  if (res.status === 402 && data.fine_required) {
-    const parts = [];
-    if (data.days_overdue > 0) parts.push(`${data.days_overdue} days overdue — Rs ${data.overdue_fine}`);
-    if (data.damage_fine > 0) parts.push(`Damage — Rs ${data.damage_fine}`);
-    parts.push(`Total: Rs ${data.total_fine}`);
-    document.getElementById('q-fine-msg').textContent = parts.join(' · ');
-    finePanel.style.display='block';
-    return;
+// ── Active issues list (return) ───────────────────────────────────
+async function loadActiveIssues(memberId) {
+  const issues=await api('/circulation/active?member_id='+memberId);
+  const box=document.getElementById('r-issues');
+  if (!issues.length) {
+    box.innerHTML='<p style="padding:0.75rem;color:#aaa;font-size:0.875rem;">No active issues.</p>';
+    box.style.display='block'; return;
   }
+  box.innerHTML=issues.map(i=>`
+    <div style="display:flex;align-items:center;justify-content:space-between;padding:0.6rem 0.75rem;border-bottom:1px solid #f0ede8;gap:0.75rem;">
+      <div style="flex:1;min-width:0;">
+        <p style="font-size:0.875rem;color:#111;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${i.title}</p>
+        <p style="font-size:0.75rem;color:${i.is_overdue?'#b91c1c':'#aaa'};margin-top:0.1rem;">Due ${i.due_date}${i.is_overdue?' · overdue':''}</p>
+      </div>
+      <div style="display:flex;gap:0.4rem;align-items:center;flex-shrink:0;">
+        <select id="cond-${i.id}"
+          style="padding:0.3rem 0.4rem;border:1px solid #d1cfc9;border-radius:4px;font-size:0.78rem;font-family:'EB Garamond',Georgia,serif;background:#fafaf8;">
+          <option>Good</option><option>Fair</option><option>Poor</option>
+        </select>
+        <button onclick="startReturn(${i.id})"
+          style="padding:0.3rem 0.7rem;background:#111;color:#fff;border:none;border-radius:4px;font-size:0.78rem;cursor:pointer;font-family:'EB Garamond',Georgia,serif;">
+          Return
+        </button>
+      </div>
+    </div>`).join('');
+  box.style.display='block';
+}
 
-  finePanel.style.display='none';
+function startReturn(issueId) {
+  _rIssueId=issueId;
+  _rCondition=document.getElementById('cond-'+issueId).value;
+  confirmReturn(false);
+}
+
+async function confirmReturn(fineCollected=false) {
+  const msg=document.getElementById('q-return-msg');
+  const fp=document.getElementById('q-fine-panel');
+  msg.style.display='none';
+  const res=await fetch('/api/circulation/return',{
+    method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({issue_id:_rIssueId,condition:_rCondition,fine_collected:fineCollected})
+  });
+  const data=await res.json();
+  if (res.status===402&&data.fine_required) {
+    const parts=[];
+    if (data.days_overdue>0) parts.push(`${data.days_overdue} days overdue — Rs ${data.overdue_fine}`);
+    if (data.damage_fine>0) parts.push(`Damage — Rs ${data.damage_fine}`);
+    parts.push(`Total: Rs ${data.total_fine}`);
+    document.getElementById('q-fine-msg').textContent=parts.join(' · ');
+    fp.style.display='block'; return;
+  }
+  fp.style.display='none';
   msg.style.display='block';
   if (!res.ok) {
-    msg.style.background='#fef2f2'; msg.style.color='#7f1d1d';
-    msg.textContent = data.error || 'Failed';
+    msg.style.background='#fef2f2';msg.style.color='#7f1d1d';msg.textContent=data.error||'Failed';
   } else {
-    msg.style.background='#f0fdf4'; msg.style.color='#166534';
-    msg.textContent = data.total_fine > 0
-      ? `Returned. Rs ${data.total_fine} collected.`
-      : 'Returned. No fine.';
-    document.getElementById('q-issue-id').value='';
+    msg.style.background='#f0fdf4';msg.style.color='#166534';
+    msg.textContent=data.total_fine>0?`Returned. Rs ${data.total_fine} collected.`:'Returned. No fine.';
+    loadActiveIssues(_rMemberId);
     loadOverdue(); loadStats();
-    setTimeout(()=>{ msg.style.display='none'; }, 3000);
+    setTimeout(()=>{ msg.style.display='none'; },3000);
   }
 }
 
-function clearReturnFine() {
-  document.getElementById('q-fine-panel').style.display='none';
-}
+function clearReturnFine() { document.getElementById('q-fine-panel').style.display='none'; }
 
-loadStats(); loadOverdue();
+loadStats(); loadOverdue(); loadMembers();
 </script>
 {% endblock %}

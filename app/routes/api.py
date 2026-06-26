@@ -13,7 +13,20 @@ api_bp = Blueprint('api', __name__, url_prefix='/api')
 
 @api_bp.route('/books')
 def get_books():
-    books = book_repository.get_all_books()
+    category_id = request.args.get('category_id')
+    db = get_db()
+    if category_id:
+        books = db.execute('''
+            SELECT b.*, c.name as category_name
+            FROM books b LEFT JOIN categories c ON b.category_id = c.id
+            WHERE b.category_id = ? ORDER BY b.title
+        ''', (category_id,)).fetchall()
+    else:
+        books = db.execute('''
+            SELECT b.*, c.name as category_name
+            FROM books b LEFT JOIN categories c ON b.category_id = c.id
+            ORDER BY c.name, b.title
+        ''').fetchall()
     return jsonify([dict(b) for b in books])
 
 
