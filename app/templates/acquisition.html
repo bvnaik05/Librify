@@ -1,0 +1,304 @@
+{% extends "base.html" %}
+{% block title %}Acquisition · Librify{% endblock %}
+
+{% block content %}
+<div style="margin-bottom:2rem;">
+  <h1 style="font-size:1.75rem; color:#111;">Acquisition</h1>
+  <p style="font-size:0.875rem; color:#888; margin-top:0.15rem;">Donations, purchases, and discards</p>
+</div>
+
+<!-- Tabs -->
+<div style="display:flex; gap:0; border-bottom:1px solid #e5e3de; margin-bottom:1.75rem;">
+  <button class="tab-btn" data-tab="donations" onclick="switchTab('donations',this)"
+    style="padding:0.5rem 1.1rem;background:none;border:none;border-bottom:2px solid #111;font-size:0.875rem;color:#111;cursor:pointer;font-family:'EB Garamond',Georgia,serif;margin-bottom:-1px;">
+    Donations
+  </button>
+  <button class="tab-btn" data-tab="purchases" onclick="switchTab('purchases',this)"
+    style="padding:0.5rem 1.1rem;background:none;border:none;border-bottom:2px solid transparent;font-size:0.875rem;color:#888;cursor:pointer;font-family:'EB Garamond',Georgia,serif;margin-bottom:-1px;">
+    Purchases
+  </button>
+  <button class="tab-btn" data-tab="discards" onclick="switchTab('discards',this)"
+    style="padding:0.5rem 1.1rem;background:none;border:none;border-bottom:2px solid transparent;font-size:0.875rem;color:#888;cursor:pointer;font-family:'EB Garamond',Georgia,serif;margin-bottom:-1px;">
+    Discards
+  </button>
+</div>
+
+<div id="tab-donations">
+  <div style="display:flex;justify-content:flex-end;margin-bottom:1rem;">
+    <button onclick="openModal('donate-modal')" style="padding:0.45rem 1.1rem;background:#111;color:#fff;border:none;border-radius:4px;font-size:0.875rem;cursor:pointer;font-family:'EB Garamond',Georgia,serif;">+ Donation</button>
+  </div>
+  <div style="border:1px solid #e5e3de;border-radius:6px;overflow:hidden;">
+    <div id="donations-table" style="padding:1.25rem;font-size:0.875rem;color:#888;">Loading…</div>
+  </div>
+</div>
+
+<div id="tab-purchases" style="display:none;">
+  <div style="display:flex;justify-content:flex-end;margin-bottom:1rem;">
+    <button onclick="openModal('purchase-modal')" style="padding:0.45rem 1.1rem;background:#111;color:#fff;border:none;border-radius:4px;font-size:0.875rem;cursor:pointer;font-family:'EB Garamond',Georgia,serif;">+ Purchase</button>
+  </div>
+  <div style="border:1px solid #e5e3de;border-radius:6px;overflow:hidden;">
+    <div id="purchases-table" style="padding:1.25rem;font-size:0.875rem;color:#888;">Loading…</div>
+  </div>
+</div>
+
+<div id="tab-discards" style="display:none;">
+  <div style="display:flex;justify-content:flex-end;margin-bottom:1rem;">
+    <button onclick="openModal('discard-modal')" style="padding:0.45rem 1.1rem;background:#111;color:#fff;border:none;border-radius:4px;font-size:0.875rem;cursor:pointer;font-family:'EB Garamond',Georgia,serif;">Discard Copy</button>
+  </div>
+  <div style="border:1px solid #e5e3de;border-radius:6px;overflow:hidden;">
+    <div id="discards-table" style="padding:1.25rem;font-size:0.875rem;color:#888;">Loading…</div>
+  </div>
+</div>
+
+<!-- Donate Modal -->
+<div id="donate-modal" class="modal-overlay hidden">
+  <div style="background:#fff;border-radius:6px;width:100%;max-width:400px;padding:2rem;max-height:90vh;overflow-y:auto;">
+    <h2 style="font-size:1.2rem;margin-bottom:1.25rem;">Record Donation</h2>
+    <div id="donate-fields"></div>
+    <div style="display:flex;gap:0.5rem;justify-content:flex-end;margin-top:1rem;">
+      <button onclick="closeModal('donate-modal')" style="padding:0.45rem 1rem;background:#f5f4f0;color:#333;border:1px solid #d1cfc9;border-radius:4px;font-size:0.875rem;cursor:pointer;font-family:'EB Garamond',Georgia,serif;">Cancel</button>
+      <button onclick="submitDonation()" style="padding:0.45rem 1rem;background:#111;color:#fff;border:none;border-radius:4px;font-size:0.875rem;cursor:pointer;font-family:'EB Garamond',Georgia,serif;">Record</button>
+    </div>
+  </div>
+</div>
+
+<!-- Purchase Modal -->
+<div id="purchase-modal" class="modal-overlay hidden">
+  <div style="background:#fff;border-radius:6px;width:100%;max-width:400px;padding:2rem;">
+    <h2 style="font-size:1.2rem;margin-bottom:1.25rem;">Record Purchase</h2>
+    <div id="purchase-fields"></div>
+    <div style="display:flex;gap:0.5rem;justify-content:flex-end;margin-top:1rem;">
+      <button onclick="closeModal('purchase-modal')" style="padding:0.45rem 1rem;background:#f5f4f0;color:#333;border:1px solid #d1cfc9;border-radius:4px;font-size:0.875rem;cursor:pointer;font-family:'EB Garamond',Georgia,serif;">Cancel</button>
+      <button onclick="submitPurchase()" style="padding:0.45rem 1rem;background:#111;color:#fff;border:none;border-radius:4px;font-size:0.875rem;cursor:pointer;font-family:'EB Garamond',Georgia,serif;">Record</button>
+    </div>
+  </div>
+</div>
+
+<!-- Discard Modal -->
+<div id="discard-modal" class="modal-overlay hidden">
+  <div style="background:#fff;border-radius:6px;width:100%;max-width:420px;padding:2rem;">
+    <h2 style="font-size:1.2rem;margin-bottom:0.5rem;">Discard a Book Copy</h2>
+    <p style="font-size:0.8rem;color:#888;margin-bottom:1.25rem;">
+      Admin action. One available copy of the selected book will be removed from circulation automatically — worst condition first.
+    </p>
+
+    <!-- Book search -->
+    <div style="margin-bottom:0.75rem;">
+      <label style="display:block;font-size:0.75rem;color:#666;margin-bottom:0.25rem;">Search Book *</label>
+      <div style="display:flex;gap:0.4rem;">
+        <input id="disc-search" placeholder="Type title or author…"
+          style="flex:1;padding:0.45rem 0.7rem;border:1px solid #d1cfc9;border-radius:4px;font-size:0.95rem;font-family:'EB Garamond',Georgia,serif;background:#fafaf8;outline:none;" />
+        <button onclick="discardSearch()"
+          style="padding:0.45rem 0.8rem;background:#111;color:#fff;border:none;border-radius:4px;font-size:0.8rem;cursor:pointer;font-family:'EB Garamond',Georgia,serif;">Find</button>
+      </div>
+    </div>
+
+    <!-- Search results -->
+    <div id="disc-results" style="display:none;margin-bottom:0.75rem;border:1px solid #e5e3de;border-radius:4px;max-height:160px;overflow-y:auto;font-size:0.875rem;"></div>
+
+    <!-- Selected book display -->
+    <div id="disc-selected" style="display:none;margin-bottom:0.75rem;padding:0.6rem 0.75rem;background:#f5f4f0;border-radius:4px;font-size:0.875rem;">
+      <span id="disc-selected-label" style="color:#333;"></span>
+      <button onclick="clearDiscardSelection()" style="float:right;background:none;border:none;color:#aaa;cursor:pointer;font-size:0.8rem;">✕</button>
+    </div>
+    <input type="hidden" id="disc-book-id" />
+
+    <div style="margin-bottom:0.75rem;">
+      <label style="display:block;font-size:0.75rem;color:#666;margin-bottom:0.25rem;">Reason *</label>
+      <input id="disc-reason" placeholder="e.g. Damaged beyond repair"
+        style="width:100%;padding:0.45rem 0.7rem;border:1px solid #d1cfc9;border-radius:4px;font-size:0.95rem;font-family:'EB Garamond',Georgia,serif;background:#fafaf8;outline:none;" />
+    </div>
+    <div style="display:flex;gap:0.5rem;justify-content:flex-end;margin-top:1rem;">
+      <button onclick="closeModal('discard-modal')"
+        style="padding:0.45rem 1rem;background:#f5f4f0;color:#333;border:1px solid #d1cfc9;border-radius:4px;font-size:0.875rem;cursor:pointer;font-family:'EB Garamond',Georgia,serif;">Cancel</button>
+      <button onclick="submitDiscard()"
+        style="padding:0.45rem 1rem;background:#111;color:#fff;border:none;border-radius:4px;font-size:0.875rem;cursor:pointer;font-family:'EB Garamond',Georgia,serif;">Discard Copy</button>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const INP = (label, id, extra='', type='text') =>
+  `<div style="margin-bottom:0.75rem;">
+    <label style="display:block;font-size:0.75rem;color:#666;margin-bottom:0.25rem;">${label}</label>
+    <input id="${id}" type="${type}" ${extra} style="width:100%;padding:0.45rem 0.7rem;border:1px solid #d1cfc9;border-radius:4px;font-size:0.95rem;font-family:'EB Garamond',Georgia,serif;background:#fafaf8;outline:none;" />
+  </div>`;
+
+const SEL = (label, id, opts) =>
+  `<div style="margin-bottom:0.75rem;">
+    <label style="display:block;font-size:0.75rem;color:#666;margin-bottom:0.25rem;">${label}</label>
+    <select id="${id}" style="width:100%;padding:0.45rem 0.7rem;border:1px solid #d1cfc9;border-radius:4px;font-size:0.95rem;font-family:'EB Garamond',Georgia,serif;background:#fafaf8;">${opts}</select>
+  </div>`;
+
+document.getElementById('donate-fields').innerHTML =
+  INP('Donor Name *','d-donor') + INP('Donor Phone','d-phone','','tel') +
+  SEL('Book', 'd-book-type', '<option value="existing">Existing book (ID)</option><option value="new">New book</option>') +
+  `<div id="d-existing">${INP('Book ID','d-book-id','placeholder="Book ID"','number')}</div>` +
+  `<div id="d-new" style="display:none;">
+    ${INP('ISBN *','d-isbn','placeholder="ISBN"')}
+    ${INP('Title *','d-title','placeholder="Title"')}
+    ${INP('Author *','d-author','placeholder="Author"')}
+  </div>` +
+  SEL('Condition','d-condition','<option>Good</option><option>Fair</option><option>Poor</option>') +
+  INP('Notes','d-notes');
+
+document.getElementById('purchase-fields').innerHTML =
+  INP('Book ID *','p-book-id','','number') + INP('Vendor *','p-vendor') +
+  INP('Cost (₹)','p-cost','placeholder="0.00"','number') + INP('Invoice #','p-invoice') +
+  SEL('Condition','p-condition','<option>Good</option><option>Fair</option><option>Poor</option>') +
+  INP('Shelf Location','p-location','placeholder="e.g. B-4"');
+
+document.getElementById('d-book-type').addEventListener('change', function() {
+  const isNew = this.value === 'new';
+  document.getElementById('d-existing').style.display = isNew ? 'none' : '';
+  document.getElementById('d-new').style.display = isNew ? '' : 'none';
+});
+
+function switchTab(name, btn) {
+  document.querySelectorAll('[id^="tab-"]').forEach(t => t.style.display='none');
+  document.getElementById('tab-' + name).style.display='';
+  document.querySelectorAll('.tab-btn').forEach(b => {
+    b.style.borderBottomColor='transparent'; b.style.color='#888';
+  });
+  btn.style.borderBottomColor='#111'; btn.style.color='#111';
+  if (name==='donations') loadDonations();
+  if (name==='purchases') loadPurchases();
+  if (name==='discards') loadDiscards();
+}
+
+function tbl(rows, cols, labels) {
+  if (!rows.length) return '<p style="text-align:center;color:#aaa;padding:2rem 0;font-size:0.875rem;">No records.</p>';
+  return `<table style="width:100%;border-collapse:collapse;font-size:0.875rem;">
+    <thead><tr style="border-bottom:1px solid #e5e3de;">
+      ${cols.map(c=>`<th style="text-align:left;padding:0 0 0.5rem;font-weight:500;color:#555;font-size:0.72rem;letter-spacing:0.04em;text-transform:uppercase;">${labels[c]||c}</th>`).join('')}
+    </tr></thead>
+    <tbody>
+      ${rows.map(r=>`<tr style="border-bottom:1px solid #f0ede8;">
+        ${cols.map(c=>`<td style="padding:0.65rem 0;color:#555;">${r[c]!=null?(c==='cost'?'₹'+r[c]:r[c]):'—'}</td>`).join('')}
+      </tr>`).join('')}
+    </tbody>
+  </table>`;
+}
+
+const D_LABELS = {donor_name:'Donor',donation_date:'Date',title:'Book',isbn:'ISBN'};
+const P_LABELS = {vendor_name:'Vendor',purchase_date:'Date',cost:'Cost',invoice_number:'Invoice',title:'Book'};
+const X_LABELS = {title:'Book',author:'Author',reason:'Reason'};
+
+async function loadDonations() {
+  const d = await api('/acquisition/donations');
+  document.getElementById('donations-table').innerHTML = tbl(d,['donor_name','donation_date','title','isbn'],D_LABELS);
+}
+async function loadPurchases() {
+  const d = await api('/acquisition/purchases');
+  document.getElementById('purchases-table').innerHTML = tbl(d,['vendor_name','purchase_date','cost','invoice_number','title'],P_LABELS);
+}
+async function loadDiscards() {
+  const d = await api('/acquisition/discards');
+  document.getElementById('discards-table').innerHTML = tbl(d,['title','author','reason'],X_LABELS);
+}
+
+async function submitDonation() {
+  const isNew = document.getElementById('d-book-type').value === 'new';
+  const body = {
+    donor_name: document.getElementById('d-donor').value,
+    donor_phone: document.getElementById('d-phone').value,
+    condition: document.getElementById('d-condition').value,
+    notes: document.getElementById('d-notes').value,
+    ...(isNew
+      ? {isbn:document.getElementById('d-isbn').value, title:document.getElementById('d-title').value, author:document.getElementById('d-author').value}
+      : {book_id:parseInt(document.getElementById('d-book-id').value)})
+  };
+  try {
+    await api('/acquisition/donate',{method:'POST',body:JSON.stringify(body)});
+    closeModal('donate-modal'); showToast('Donation recorded'); loadDonations();
+  } catch(e) { showToast(e.message,'error'); }
+}
+
+async function submitPurchase() {
+  try {
+    await api('/acquisition/purchase',{method:'POST',body:JSON.stringify({
+      book_id: parseInt(document.getElementById('p-book-id').value),
+      vendor_name: document.getElementById('p-vendor').value,
+      cost: parseFloat(document.getElementById('p-cost').value)||0,
+      invoice_number: document.getElementById('p-invoice').value,
+      condition: document.getElementById('p-condition').value,
+      location: document.getElementById('p-location').value
+    })});
+    closeModal('purchase-modal'); showToast('Purchase recorded'); loadPurchases();
+  } catch(e) { showToast(e.message,'error'); }
+}
+
+async function discardSearch() {
+  const q = document.getElementById('disc-search').value.trim();
+  if (!q) return;
+  const results = await api('/books/search?q=' + encodeURIComponent(q));
+  const box = document.getElementById('disc-results');
+  if (!results.length) {
+    box.style.display = 'block';
+    box.innerHTML = '<p style="padding:0.6rem 0.75rem;color:#aaa;">No books found.</p>';
+    return;
+  }
+  box.style.display = 'block';
+  box.innerHTML = results.map(b => `
+    <div onclick="selectDiscardBook(${b.id},'${b.title.replace(/'/g,"\\'")}','${b.author.replace(/'/g,"\\'")}',${b.available_copies})"
+      style="padding:0.55rem 0.75rem;cursor:pointer;border-bottom:1px solid #f0ede8;display:flex;justify-content:space-between;align-items:center;"
+      onmouseover="this.style.background='#f5f4f0'" onmouseout="this.style.background=''">
+      <span>
+        <strong style="color:#111;">${b.title}</strong>
+        <span style="color:#888;font-size:0.82rem;"> &mdash; ${b.author}</span>
+      </span>
+      <span style="font-size:0.78rem;color:${b.available_copies>0?'#555':'#bbb'};">${b.available_copies} avail.</span>
+    </div>
+  `).join('');
+}
+
+function selectDiscardBook(id, title, author, available) {
+  if (available < 1) { showToast('No available copies to discard', 'error'); return; }
+  document.getElementById('disc-book-id').value = id;
+  document.getElementById('disc-selected-label').textContent = title + ' — ' + author + ' (' + available + ' available)';
+  document.getElementById('disc-selected').style.display = 'block';
+  document.getElementById('disc-results').style.display = 'none';
+  document.getElementById('disc-search').value = '';
+}
+
+function clearDiscardSelection() {
+  document.getElementById('disc-book-id').value = '';
+  document.getElementById('disc-selected').style.display = 'none';
+}
+
+async function submitDiscard() {
+  const bookId = document.getElementById('disc-book-id').value;
+  if (!bookId) { showToast('Please select a book first', 'error'); return; }
+  const label = document.getElementById('disc-selected-label').textContent;
+  if (!confirm(`Discard one copy of "${label.split(' — ')[0]}"?`)) return;
+  try {
+    await api('/acquisition/discard', { method:'POST', body: JSON.stringify({
+      book_id: parseInt(bookId),
+      reason: document.getElementById('disc-reason').value,
+      notes: document.getElementById('disc-notes').value
+    })});
+    closeModal('discard-modal');
+    clearDiscardSelection();
+    document.getElementById('disc-reason').value = '';
+    document.getElementById('disc-notes').value = '';
+    showToast('Copy discarded');
+    loadDiscards();
+  } catch(e) { showToast(e.message, 'error'); }
+}
+
+function openModal(id) {
+  document.getElementById(id).classList.remove('hidden');
+  if (id === 'discard-modal') clearDiscardSelection();
+}
+function closeModal(id) { document.getElementById(id).classList.add('hidden'); }
+
+document.addEventListener('DOMContentLoaded', () => {
+  const s = document.getElementById('disc-search');
+  if (s) s.addEventListener('keydown', e => { if (e.key === 'Enter') discardSearch(); });
+});
+
+loadDonations();
+</script>
+{% endblock %}

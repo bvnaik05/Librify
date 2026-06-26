@@ -29,13 +29,23 @@ def get_active_issue(issue_id):
     db = get_db()
     return db.execute('''
         SELECT bi.*, m.first_name, m.last_name, m.id as member_id,
-               b.title, b.id as book_id
+               b.title, b.id as book_id,
+               c.condition as copy_condition
         FROM book_issues bi
         JOIN members m ON bi.member_id = m.id
         JOIN copies c ON bi.copy_id = c.id
         JOIN books b ON c.book_id = b.id
         WHERE bi.id = ? AND bi.status = 'Active'
     ''', (issue_id,)).fetchone()
+
+
+def count_active_issues_for_member(member_id):
+    db = get_db()
+    result = db.execute(
+        "SELECT COUNT(*) as count FROM book_issues WHERE member_id = ? AND status = 'Active'",
+        (member_id,)
+    ).fetchone()
+    return result['count'] if result else 0
 
 def create_return(issue_id, return_date, condition_at_return, 
                   processed_by, copy_id, notes=''):
@@ -72,13 +82,15 @@ def get_member_issues(member_id):
     ''', (member_id,)).fetchall()
 
 
-def record_fine(return_id, member_id, fine_type, amount):
+def record_fine(return_id, member_id, fine_type, amount, status='Unpaid', collected_by=None):
     db = get_db()
     db.execute('''
-        INSERT INTO fines 
-        (return_id, member_id, fine_type, amount, status)
-        VALUES (?, ?, ?, ?, 'Unpaid')
-    ''', (return_id, member_id, fine_type, amount))
+        INSERT INTO fines
+        (return_id, member_id, fine_type, amount, status, paid_date, collected_by)
+        VALUES (?, ?, ?, ?, ?, ?, ?)
+    ''', (return_id, member_id, fine_type, amount, status,
+          __import__('datetime').date.today().isoformat() if status == 'Paid' else None,
+          collected_by))
     db.commit()
 
 

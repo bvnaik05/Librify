@@ -1,0 +1,196 @@
+{% extends "base.html" %}
+{% block title %}Members · Librify{% endblock %}
+
+{% block content %}
+<div style="display:flex; align-items:baseline; justify-content:space-between; margin-bottom:2rem;">
+  <div>
+    <h1 style="font-size:1.75rem; color:#111;">Members</h1>
+    <p style="font-size:0.875rem; color:#888; margin-top:0.15rem;">Enrolments &amp; memberships</p>
+  </div>
+  <button onclick="openAddMember()" style="padding:0.45rem 1.1rem; background:#111; color:#fff; border:none; border-radius:4px; font-size:0.875rem; cursor:pointer; font-family:'EB Garamond',Georgia,serif;">+ Enrol</button>
+</div>
+
+<!-- Filter -->
+<div style="display:flex; gap:0.5rem; align-items:center; margin-bottom:1.5rem;">
+  <span style="font-size:0.8rem; color:#888;">Status:</span>
+  <select id="status-filter" onchange="loadMembers()"
+    style="padding:0.4rem 0.7rem; border:1px solid #d1cfc9; border-radius:4px; font-size:0.875rem; font-family:'EB Garamond',Georgia,serif; background:#fafaf8;">
+    <option value="">All</option>
+    <option value="Active">Active</option>
+    <option value="Suspended">Suspended</option>
+    <option value="Expired">Expired</option>
+  </select>
+</div>
+
+<!-- Table -->
+<div style="border:1px solid #e5e3de; border-radius:6px; overflow:hidden;">
+  <div id="members-table" style="padding:1.25rem; font-size:0.875rem; color:#888;">Loading…</div>
+</div>
+
+<!-- Add Member Modal -->
+<div id="add-member-modal" class="modal-overlay hidden">
+  <div style="background:#fff; border-radius:6px; width:100%; max-width:380px; padding:2rem;">
+    <h2 style="font-size:1.2rem; margin-bottom:1.25rem;">Enrol New Member</h2>
+    <div style="display:grid; grid-template-columns:1fr 1fr; gap:0.75rem; margin-bottom:0.75rem;">
+      <div>
+        <label style="display:block;font-size:0.75rem;color:#666;margin-bottom:0.25rem;">First Name *</label>
+        <input id="m-first" style="width:100%;padding:0.45rem 0.7rem;border:1px solid #d1cfc9;border-radius:4px;font-size:0.95rem;font-family:'EB Garamond',Georgia,serif;background:#fafaf8;outline:none;" />
+      </div>
+      <div>
+        <label style="display:block;font-size:0.75rem;color:#666;margin-bottom:0.25rem;">Last Name *</label>
+        <input id="m-last" style="width:100%;padding:0.45rem 0.7rem;border:1px solid #d1cfc9;border-radius:4px;font-size:0.95rem;font-family:'EB Garamond',Georgia,serif;background:#fafaf8;outline:none;" />
+      </div>
+    </div>
+    <div style="margin-bottom:0.75rem;">
+      <label style="display:block;font-size:0.75rem;color:#666;margin-bottom:0.25rem;">Phone *</label>
+      <input id="m-phone" type="tel" style="width:100%;padding:0.45rem 0.7rem;border:1px solid #d1cfc9;border-radius:4px;font-size:0.95rem;font-family:'EB Garamond',Georgia,serif;background:#fafaf8;outline:none;" />
+    </div>
+    <div style="margin-bottom:0.75rem;">
+      <label style="display:block;font-size:0.75rem;color:#666;margin-bottom:0.25rem;">Email</label>
+      <input id="m-email" type="email" style="width:100%;padding:0.45rem 0.7rem;border:1px solid #d1cfc9;border-radius:4px;font-size:0.95rem;font-family:'EB Garamond',Georgia,serif;background:#fafaf8;outline:none;" />
+    </div>
+    <div style="display:flex; gap:0.5rem; justify-content:flex-end; margin-top:1rem;">
+      <button onclick="closeModal('add-member-modal')" style="padding:0.45rem 1rem;background:#f5f4f0;color:#333;border:1px solid #d1cfc9;border-radius:4px;font-size:0.875rem;cursor:pointer;font-family:'EB Garamond',Georgia,serif;">Cancel</button>
+      <button onclick="submitAddMember()" style="padding:0.45rem 1rem;background:#111;color:#fff;border:none;border-radius:4px;font-size:0.875rem;cursor:pointer;font-family:'EB Garamond',Georgia,serif;">Enrol</button>
+    </div>
+  </div>
+</div>
+
+<!-- Member Detail Modal -->
+<div id="member-modal" class="modal-overlay hidden">
+  <div style="background:#fff; border-radius:6px; width:100%; max-width:580px; padding:2rem; max-height:90vh; overflow-y:auto;">
+    <div style="display:flex; justify-content:space-between; align-items:baseline; margin-bottom:1.25rem;">
+      <h2 style="font-size:1.2rem;" id="member-modal-title">Member</h2>
+      <button onclick="closeModal('member-modal')" style="background:none;border:none;cursor:pointer;color:#aaa;font-size:1.1rem;">✕</button>
+    </div>
+    <div id="member-detail"></div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+function row(k,v) {
+  return `<div style="display:flex;gap:0.5rem;padding:0.3rem 0;border-bottom:1px solid #f0ede8;font-size:0.875rem;">
+    <span style="color:#888;width:90px;flex-shrink:0;">${k}</span>
+    <span style="color:#111;">${v}</span>
+  </div>`;
+}
+
+async function loadMembers() {
+  const status = document.getElementById('status-filter').value;
+  const members = await api('/members' + (status ? '?status=' + status : ''));
+  if (!members.length) {
+    document.getElementById('members-table').innerHTML = '<p style="text-align:center;color:#aaa;padding:2rem 0;">No members found.</p>';
+    return;
+  }
+  document.getElementById('members-table').innerHTML = `
+    <table style="width:100%;border-collapse:collapse;font-size:0.875rem;">
+      <thead><tr style="border-bottom:1px solid #e5e3de;">
+        ${['Name','Code','Phone','Expires','Status',''].map(h =>
+          `<th style="text-align:left;padding:0 0 0.5rem;font-weight:500;color:#555;font-size:0.72rem;letter-spacing:0.04em;text-transform:uppercase;">${h}</th>`
+        ).join('')}
+      </tr></thead>
+      <tbody>
+        ${members.map(m => `
+          <tr style="border-bottom:1px solid #f0ede8;">
+            <td style="padding:0.65rem 0;">
+              <span style="font-weight:500;color:#111;">${m.first_name} ${m.last_name}</span><br>
+              <span style="font-size:0.78rem;color:#aaa;">${m.email||'—'}</span>
+            </td>
+            <td style="padding:0.65rem 0;color:#888;font-size:0.78rem;">${m.member_code}</td>
+            <td style="padding:0.65rem 0;color:#555;">${m.phone}</td>
+            <td style="padding:0.65rem 0;color:#888;font-size:0.85rem;">${m.membership_expiry}</td>
+            <td style="padding:0.65rem 0;color:#555;">${m.status}</td>
+            <td style="padding:0.65rem 0;text-align:right;">
+              <button onclick="viewMember(${m.id})"
+                style="padding:0.3rem 0.75rem;background:#fff;color:#333;border:1px solid #d1cfc9;border-radius:4px;font-size:0.8rem;cursor:pointer;font-family:'EB Garamond',Georgia,serif;">
+                View
+              </button>
+            </td>
+          </tr>
+        `).join('')}
+      </tbody>
+    </table>`;
+}
+
+async function viewMember(id) {
+  const [m, history, fines] = await Promise.all([
+    api(`/members/${id}`), api(`/members/${id}/history`), api(`/members/${id}/fines`)
+  ]);
+  document.getElementById('member-modal-title').textContent = m.first_name + ' ' + m.last_name;
+  const unpaid = fines.filter(f => f.status === 'Unpaid').reduce((s,f) => s+f.amount, 0);
+  document.getElementById('member-detail').innerHTML = `
+    <div style="margin-bottom:1.25rem;">
+      ${row('Code', m.member_code)}
+      ${row('Status', m.status)}
+      ${row('Phone', m.phone)}
+      ${row('Email', m.email||'—')}
+      ${row('Joined', m.membership_start)}
+      ${row('Expires', m.membership_expiry)}
+      ${unpaid > 0 ? row('Unpaid fines', '₹'+unpaid.toFixed(2)) : ''}
+    </div>
+    <div style="display:flex;gap:0.5rem;margin-bottom:1.25rem;flex-wrap:wrap;">
+      ${m.status !== 'Suspended'
+        ? `<button onclick="memberAction(${m.id},'suspend')" style="padding:0.35rem 0.85rem;background:#fff;color:#333;border:1px solid #d1cfc9;border-radius:4px;font-size:0.8rem;cursor:pointer;font-family:'EB Garamond',Georgia,serif;">Suspend</button>`
+        : `<button onclick="memberAction(${m.id},'reinstate')" style="padding:0.35rem 0.85rem;background:#111;color:#fff;border:none;border-radius:4px;font-size:0.8rem;cursor:pointer;font-family:'EB Garamond',Georgia,serif;">Reinstate</button>`}
+      <button onclick="memberAction(${m.id},'renew')" style="padding:0.35rem 0.85rem;background:#fff;color:#333;border:1px solid #d1cfc9;border-radius:4px;font-size:0.8rem;cursor:pointer;font-family:'EB Garamond',Georgia,serif;">Renew membership</button>
+    </div>
+    <h3 style="font-size:0.875rem;color:#555;margin-bottom:0.5rem;">History (${history.length})</h3>
+    <div style="max-height:200px;overflow-y:auto;">
+      ${history.length
+        ? `<table style="width:100%;border-collapse:collapse;font-size:0.8rem;">
+            <thead><tr style="border-bottom:1px solid #e5e3de;">
+              ${['Book','Issued','Status','Fine'].map(h=>`<th style="text-align:left;padding:0 0 0.4rem;color:#888;font-size:0.72rem;letter-spacing:0.04em;text-transform:uppercase;">${h}</th>`).join('')}
+            </tr></thead>
+            <tbody>
+              ${history.map(h=>`<tr style="border-bottom:1px solid #f0ede8;">
+                <td style="padding:0.45rem 0;color:#444;">${h.title}</td>
+                <td style="padding:0.45rem 0;color:#888;">${h.issue_date}</td>
+                <td style="padding:0.45rem 0;color:#888;">${h.status}</td>
+                <td style="padding:0.45rem 0;color:${h.fine_amount?'#333':'#bbb'};">
+                  ${h.fine_amount ? `Rs ${h.fine_amount}${h.fine_unpaid > 0 && h.fine_paid > 0 ? ` (Rs ${h.fine_unpaid} unpaid)` : h.fine_status ? ' · ' + h.fine_status : ''}` : '—'}
+                </td>
+              </tr>`).join('')}
+            </tbody>
+          </table>`
+        : '<p style="color:#aaa;font-size:0.8rem;">No history.</p>'}
+    </div>
+  `;
+  window._viewingMemberId = id;
+  document.getElementById('member-modal').classList.remove('hidden');
+}
+
+async function memberAction(id, action) {
+  const labels = { suspend:'Suspend this member?', reinstate:'Reinstate this member?', renew:'Renew membership for 1 year?' };
+  if (!confirm(labels[action])) return;
+  try {
+    const res = await api(`/members/${id}/${action}`, {method:'POST'});
+    showToast(res.new_expiry ? 'Renewed to ' + res.new_expiry : res.message || 'Done');
+    closeModal('member-modal'); loadMembers();
+  } catch(e) { showToast(e.message,'error'); }
+}
+
+function openAddMember() {
+  ['m-first','m-last','m-phone','m-email'].forEach(id => document.getElementById(id).value='');
+  document.getElementById('add-member-modal').classList.remove('hidden');
+}
+
+async function submitAddMember() {
+  try {
+    const res = await api('/members', {method:'POST', body:JSON.stringify({
+      first_name: document.getElementById('m-first').value,
+      last_name: document.getElementById('m-last').value,
+      phone: document.getElementById('m-phone').value,
+      email: document.getElementById('m-email').value
+    })});
+    closeModal('add-member-modal');
+    showToast('Enrolled · ' + res.member_code);
+    loadMembers();
+  } catch(e) { showToast(e.message,'error'); }
+}
+
+function closeModal(id) { document.getElementById(id).classList.add('hidden'); }
+loadMembers();
+</script>
+{% endblock %}

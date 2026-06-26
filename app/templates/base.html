@@ -1,50 +1,156 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
-    <title>{% block title %}Librify{% endblock %}</title>
-    <style>
-        body { font-family: Arial, sans-serif; margin: 0; padding: 0; }
-        .navbar { background: #2c3e50; padding: 12px 24px; 
-                  display: flex; justify-content: space-between; 
-                  align-items: center; }
-        .navbar a { color: white; text-decoration: none; 
-                    margin-right: 20px; }
-        .navbar a:hover { text-decoration: underline; }
-        .navbar .user-info { color: #bdc3c7; font-size: 14px; }
-        .container { padding: 24px; }
-        table { border-collapse: collapse; width: 100%; }
-        th, td { border: 1px solid #ddd; padding: 8px; text-align: left; }
-        th { background: #f2f2f2; }
-        .btn { padding: 8px 16px; background: #2c3e50; 
-               color: white; border: none; cursor: pointer; 
-               text-decoration: none; display: inline-block; }
-        .fine-due { color: red; font-weight: bold; }
-        .fine-clear { color: green; font-weight: bold; }
-    </style>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>{% block title %}Librify{% endblock %}</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=EB+Garamond:ital,wght@0,400;0,500;0,600;1,400&family=Playfair+Display:wght@500;600&display=swap" rel="stylesheet" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            serif: ['"EB Garamond"', 'Georgia', 'serif'],
+            display: ['"Playfair Display"', 'Georgia', 'serif'],
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    * { font-family: 'EB Garamond', Georgia, serif; }
+    h1, h2 { font-family: 'Playfair Display', Georgia, serif; }
+    input, select, textarea, button { font-family: 'EB Garamond', Georgia, serif; }
+    .nav-link {
+      display: flex; align-items: center; gap: 8px;
+      padding: 7px 12px; border-radius: 4px;
+      color: #d1d5db; font-size: 0.9rem; text-decoration: none;
+      transition: background 0.15s, color 0.15s;
+    }
+    .nav-link:hover { background: rgba(255,255,255,0.08); color: #fff; }
+    .nav-link.active { background: rgba(255,255,255,0.12); color: #fff; font-weight: 500; }
+    .nav-link svg { flex-shrink: 0; opacity: 0.7; }
+    .nav-link.active svg { opacity: 1; }
+    .modal-overlay {
+      position: fixed; inset: 0; background: rgba(0,0,0,0.4);
+      z-index: 40; display: flex; align-items: center; justify-content: center; padding: 1rem;
+    }
+    .modal-overlay.hidden { display: none; }
+    #toast {
+      position: fixed; bottom: 1.5rem; right: 1.5rem; z-index: 50;
+      padding: 0.625rem 1rem; border-radius: 4px;
+      font-size: 0.875rem; color: #fff; box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+      transition: opacity 0.3s;
+    }
+    #toast.hidden { opacity: 0; pointer-events: none; }
+    #toast.toast-success { background: #111; }
+    #toast.toast-error { background: #7f1d1d; }
+  </style>
 </head>
-<body>
-    <div class="navbar">
-        <div>
-            <a href="/books/"><strong>Librify</strong></a>
-            <a href="/books/">Books</a>
-            <a href="/members/">Members</a>
-            <a href="/circulation/issue">Issue</a>
-            <a href="/circulation/return">Return</a>
-            <a href="/circulation/fines">Fines</a>
-            <a href="/books/search">Search</a>
-            <a href="/acquisition/donations">Donations</a>
-            <a href="/acquisition/purchases">Purchases</a>
-            <a href="/acquisition/discard">Discard</a>
-        </div>
-        <div class="user-info">
-            {% if session.username %}
-                {{ session.full_name }} ({{ session.role }}) |
-                <a href="/logout" style="color:#e74c3c">Logout</a>
-            {% endif %}
-        </div>
+<body class="bg-stone-50 min-h-screen flex text-stone-800">
+
+  <!-- Sidebar -->
+  <aside style="width:220px; min-height:100vh; background:#111; position:fixed; left:0; top:0; bottom:0; z-index:30; display:flex; flex-direction:column;">
+
+    <!-- Wordmark -->
+    <div style="padding: 1.5rem 1.25rem; border-bottom: 1px solid rgba(255,255,255,0.08);">
+      <p style="font-family:'Playfair Display',Georgia,serif; font-size:1.4rem; color:#fff; letter-spacing:0.01em;">Librify</p>
+      <p style="font-size:0.75rem; color:#6b7280; margin-top:2px;" id="user-info">—</p>
     </div>
-    <div class="container">
-        {% block content %}{% endblock %}
+
+    <!-- Nav -->
+    <nav style="flex:1; padding: 1rem 0.75rem; display:flex; flex-direction:column; gap:2px;">
+      <a href="/dashboard" class="nav-link {% if request.path == '/dashboard' %}active{% endif %}">
+        <svg width="15" height="15" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M4 6h16M4 12h16M4 18h16"/></svg>
+        Dashboard
+      </a>
+      <a href="/books" class="nav-link {% if request.path == '/books' %}active{% endif %}">
+        <svg width="15" height="15" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253"/></svg>
+        Books
+      </a>
+      <a href="/members" class="nav-link {% if request.path == '/members' %}active{% endif %}">
+        <svg width="15" height="15" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+        Members
+      </a>
+      <a href="/circulation" class="nav-link {% if request.path == '/circulation' %}active{% endif %}">
+        <svg width="15" height="15" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4"/></svg>
+        Circulation
+      </a>
+      <a href="/fines" class="nav-link {% if request.path == '/fines' %}active{% endif %}">
+        <svg width="15" height="15" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+        Fines
+      </a>
+      <a href="/acquisition" class="nav-link {% if request.path == '/acquisition' %}active{% endif %}">
+        <svg width="15" height="15" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4"/></svg>
+        Acquisition
+      </a>
+    </nav>
+
+    <!-- Logout -->
+    <div style="padding: 0.75rem; border-top: 1px solid rgba(255,255,255,0.08);">
+      <button onclick="logout()" class="nav-link" style="width:100%; background:none; border:none; cursor:pointer; color:#9ca3af; text-align:left;">
+        <svg width="15" height="15" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1"/></svg>
+        Sign out
+      </button>
     </div>
+  </aside>
+
+  <!-- Page content -->
+  <main style="margin-left:220px; flex:1; min-height:100vh;">
+    <div style="max-width:960px; margin:0 auto; padding:2.5rem 2rem;">
+      {% block content %}{% endblock %}
+    </div>
+  </main>
+
+  <!-- Toast -->
+  <div id="toast" class="hidden"></div>
+
+  <script>
+    async function loadSession() {
+      const res = await fetch('/api/session');
+      const data = await res.json();
+      if (!data.logged_in) { window.location = '/login'; return; }
+      document.getElementById('user-info').textContent = data.full_name + ' · ' + data.role;
+      window._session = data;
+    }
+
+    async function logout() {
+      await fetch('/api/auth/logout', { method: 'POST' });
+      window.location = '/login';
+    }
+
+    function showToast(msg, type = 'success') {
+      const t = document.getElementById('toast');
+      t.textContent = msg;
+      t.className = 'toast-' + type;
+      t.id = 'toast';
+      setTimeout(() => { t.classList.add('hidden'); }, 3500);
+    }
+
+    async function api(path, options = {}) {
+      const res = await fetch('/api' + path, {
+        headers: { 'Content-Type': 'application/json' },
+        ...options
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Request failed');
+      return data;
+    }
+
+    // Auto-reload when Flask restarts
+    let _serverDown = false;
+    setInterval(async () => {
+      try {
+        await fetch('/api/session', { cache: 'no-store' });
+        if (_serverDown) { _serverDown = false; location.reload(); }
+      } catch { _serverDown = true; }
+    }, 1500);
+
+    loadSession();
+  </script>
+  {% block scripts %}{% endblock %}
 </body>
 </html>

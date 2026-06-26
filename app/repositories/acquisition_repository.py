@@ -69,7 +69,9 @@ def get_all_purchases():
 def get_all_discards():
     db = get_db()
     return db.execute('''
-        SELECT bd.*, b.title, b.isbn
+        SELECT bd.id, bd.discard_date, bd.reason, bd.notes,
+               b.title, b.author, b.isbn,
+               b.total_copies, b.available_copies
         FROM book_discards bd
         JOIN copies c ON bd.copy_id = c.id
         JOIN books b ON c.book_id = b.id

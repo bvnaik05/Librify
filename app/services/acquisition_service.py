@@ -91,11 +91,27 @@ def purchase_book(book_id, vendor_name, cost, invoice_number,
         invoice_number=invoice_number
     )
 
-def discard_copy(copy_id, reason, authorised_by, notes=''):
+def discard_book(book_id, reason, authorised_by, notes=''):
+    if not book_id:
+        raise ValueError("Book is required")
     if not reason:
         raise ValueError("Reason for discard is required")
+
+    db = get_db()
+
+    # Auto-select a copy to discard: prefer worst condition first
+    copy = db.execute('''
+        SELECT id FROM copies
+        WHERE book_id = ? AND status = 'Available'
+        ORDER BY CASE condition WHEN 'Poor' THEN 0 WHEN 'Fair' THEN 1 ELSE 2 END
+        LIMIT 1
+    ''', (book_id,)).fetchone()
+
+    if not copy:
+        raise ValueError("No available copies of this book to discard")
+
     acquisition_repository.record_discard(
-        copy_id=copy_id,
+        copy_id=copy['id'],
         reason=reason,
         discard_date=date.today().isoformat(),
         authorised_by=authorised_by,
@@ -110,3 +126,4 @@ def get_all_purchases():
 
 def get_all_discards():
     return acquisition_repository.get_all_discards()
+

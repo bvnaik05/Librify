@@ -1,0 +1,193 @@
+{% extends "base.html" %}
+{% block title %}Books · Librify{% endblock %}
+
+{% block content %}
+<div style="display:flex; align-items:baseline; justify-content:space-between; margin-bottom:2rem;">
+  <div>
+    <h1 style="font-size:1.75rem; color:#111;">Books</h1>
+    <p style="font-size:0.875rem; color:#888; margin-top:0.15rem;">Catalogue &amp; physical copies</p>
+  </div>
+  <button onclick="openAddBook()" style="padding:0.45rem 1.1rem; background:#111; color:#fff; border:none; border-radius:4px; font-size:0.875rem; cursor:pointer; font-family:'EB Garamond',Georgia,serif;">+ Add Book</button>
+</div>
+
+<!-- Search -->
+<div style="display:flex; gap:0.5rem; margin-bottom:1.5rem;">
+  <input id="search-input" type="text" placeholder="Search title, author or ISBN…"
+    style="flex:1; padding:0.5rem 0.75rem; border:1px solid #d1cfc9; border-radius:4px; font-size:0.95rem; font-family:'EB Garamond',Georgia,serif; background:#fafaf8; outline:none;" />
+  <button onclick="searchBooks()" style="padding:0.5rem 1rem; background:#111; color:#fff; border:none; border-radius:4px; font-size:0.875rem; cursor:pointer; font-family:'EB Garamond',Georgia,serif;">Search</button>
+  <button onclick="loadBooks()" style="padding:0.5rem 1rem; background:#fff; color:#333; border:1px solid #d1cfc9; border-radius:4px; font-size:0.875rem; cursor:pointer; font-family:'EB Garamond',Georgia,serif;">Clear</button>
+</div>
+
+<!-- Table -->
+<div style="border:1px solid #e5e3de; border-radius:6px; overflow:hidden;">
+  <div id="books-table" style="padding:1.25rem; font-size:0.875rem; color:#888;">Loading…</div>
+</div>
+
+<!-- Add Book Modal -->
+<div id="add-book-modal" class="modal-overlay hidden">
+  <div style="background:#fff; border-radius:6px; width:100%; max-width:420px; padding:2rem;">
+    <h2 style="font-size:1.2rem; margin-bottom:1.25rem;">Add New Book</h2>
+    <div id="add-book-form"></div>
+    <div style="display:flex; gap:0.5rem; justify-content:flex-end; margin-top:1.25rem;">
+      <button onclick="closeModal('add-book-modal')" style="padding:0.45rem 1rem; background:#f5f4f0; color:#333; border:1px solid #d1cfc9; border-radius:4px; font-size:0.875rem; cursor:pointer; font-family:'EB Garamond',Georgia,serif;">Cancel</button>
+      <button onclick="submitAddBook()" style="padding:0.45rem 1rem; background:#111; color:#fff; border:none; border-radius:4px; font-size:0.875rem; cursor:pointer; font-family:'EB Garamond',Georgia,serif;">Add Book</button>
+    </div>
+  </div>
+</div>
+
+<!-- Copies Modal -->
+<div id="copies-modal" class="modal-overlay hidden">
+  <div style="background:#fff; border-radius:6px; width:100%; max-width:520px; padding:2rem;">
+    <div style="display:flex; justify-content:space-between; align-items:baseline; margin-bottom:1.25rem;">
+      <h2 style="font-size:1.2rem;" id="copies-title">Copies</h2>
+      <button onclick="closeModal('copies-modal')" style="background:none;border:none;cursor:pointer;color:#aaa;font-size:1.1rem;">✕</button>
+    </div>
+    <div id="copies-list"></div>
+    <div style="margin-top:1.25rem; padding-top:1rem; border-top:1px solid #e5e3de;">
+      <div style="display:flex; gap:0.5rem; align-items:center;">
+        <select id="copy-condition" style="padding:0.4rem 0.6rem; border:1px solid #d1cfc9; border-radius:4px; font-size:0.875rem; font-family:'EB Garamond',Georgia,serif; background:#fafaf8;">
+          <option>Good</option><option>Fair</option><option>Poor</option>
+        </select>
+        <input id="copy-location" placeholder="Shelf location" style="flex:1; padding:0.4rem 0.6rem; border:1px solid #d1cfc9; border-radius:4px; font-size:0.875rem; font-family:'EB Garamond',Georgia,serif; background:#fafaf8;" />
+        <button onclick="submitAddCopy()" style="padding:0.4rem 0.9rem; background:#111; color:#fff; border:none; border-radius:4px; font-size:0.875rem; cursor:pointer; font-family:'EB Garamond',Georgia,serif;">+ Copy</button>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+let _currentBookId = null;
+let _categories = [];
+
+const F = (label, id, placeholder='', type='text') =>
+  `<div style="margin-bottom:0.75rem;">
+    <label style="display:block;font-size:0.75rem;color:#666;margin-bottom:0.25rem;letter-spacing:0.03em;">${label}</label>
+    <input id="${id}" type="${type}" placeholder="${placeholder}"
+      style="width:100%;padding:0.45rem 0.7rem;border:1px solid #d1cfc9;border-radius:4px;font-size:0.95rem;font-family:'EB Garamond',Georgia,serif;background:#fafaf8;outline:none;" />
+  </div>`;
+
+async function loadCategories() {
+  _categories = await api('/categories');
+  const opts = _categories.map(c => `<option value="${c.id}">${c.name}</option>`).join('');
+  document.getElementById('add-book-form').innerHTML =
+    F('ISBN *', 'b-isbn', '978-0-000-00000-0') +
+    F('Title *', 'b-title', 'Book title') +
+    F('Author *', 'b-author', 'Author name') +
+    F('Edition', 'b-edition', 'e.g. 3rd') +
+    `<div style="margin-bottom:0.75rem;">
+      <label style="display:block;font-size:0.75rem;color:#666;margin-bottom:0.25rem;">Category</label>
+      <select id="b-category" style="width:100%;padding:0.45rem 0.7rem;border:1px solid #d1cfc9;border-radius:4px;font-size:0.95rem;font-family:'EB Garamond',Georgia,serif;background:#fafaf8;">
+        <option value="">— None —</option>${opts}
+      </select>
+    </div>`;
+}
+
+async function loadBooks() {
+  document.getElementById('search-input').value = '';
+  const books = await api('/books');
+  renderBooks(books);
+}
+
+async function searchBooks() {
+  const q = document.getElementById('search-input').value.trim();
+  if (!q) { loadBooks(); return; }
+  const books = await api('/books/search?q=' + encodeURIComponent(q));
+  renderBooks(books);
+}
+
+function renderBooks(books) {
+  if (!books.length) {
+    document.getElementById('books-table').innerHTML = '<p style="text-align:center;color:#aaa;padding:2rem 0;">No books found.</p>';
+    return;
+  }
+  document.getElementById('books-table').innerHTML = `
+    <table style="width:100%;border-collapse:collapse;font-size:0.875rem;">
+      <thead>
+        <tr style="border-bottom:1px solid #e5e3de;">
+          ${['Title / Author','ISBN','Available','Total',''].map(h =>
+            `<th style="text-align:left;padding:0 0 0.5rem;font-weight:500;color:#555;font-size:0.72rem;letter-spacing:0.04em;text-transform:uppercase;">${h}</th>`
+          ).join('')}
+        </tr>
+      </thead>
+      <tbody>
+        ${books.map(b => `
+          <tr style="border-bottom:1px solid #f0ede8;">
+            <td style="padding:0.65rem 0;">
+              <span style="font-weight:500;color:#111;">${b.title}</span><br>
+              <span style="font-size:0.78rem;color:#aaa;">${b.author}${b.edition ? ' · ' + b.edition : ''}</span>
+            </td>
+            <td style="padding:0.65rem 0;color:#888;font-size:0.78rem;">${b.isbn}</td>
+            <td style="padding:0.65rem 0;color:${b.available_copies > 0 ? '#111' : '#999'};">${b.available_copies}</td>
+            <td style="padding:0.65rem 0;color:#999;">${b.total_copies}</td>
+            <td style="padding:0.65rem 0;text-align:right;">
+              <button onclick="viewCopies(${b.id},'${b.title.replace(/'/g,"\\'")}')"
+                style="padding:0.3rem 0.75rem;background:#fff;color:#333;border:1px solid #d1cfc9;border-radius:4px;font-size:0.8rem;cursor:pointer;font-family:'EB Garamond',Georgia,serif;">
+                Copies
+              </button>
+            </td>
+          </tr>
+        `).join('')}
+      </tbody>
+    </table>`;
+}
+
+async function viewCopies(bookId, title) {
+  _currentBookId = bookId;
+  document.getElementById('copies-title').textContent = title;
+  document.getElementById('copies-modal').classList.remove('hidden');
+  await refreshCopies();
+}
+
+async function refreshCopies() {
+  const copies = await api(`/books/${_currentBookId}/copies`);
+  document.getElementById('copies-list').innerHTML = copies.length
+    ? `<table style="width:100%;border-collapse:collapse;font-size:0.875rem;">
+        <thead><tr style="border-bottom:1px solid #e5e3de;">
+          ${['#','Condition','Status','Location'].map(h => `<th style="text-align:left;padding:0 0 0.4rem;font-weight:500;color:#555;font-size:0.72rem;letter-spacing:0.04em;text-transform:uppercase;">${h}</th>`).join('')}
+        </tr></thead>
+        <tbody>
+          ${copies.map(c => `<tr style="border-bottom:1px solid #f0ede8;">
+            <td style="padding:0.5rem 0;color:#aaa;font-size:0.78rem;">${c.id}</td>
+            <td style="padding:0.5rem 0;color:#555;">${c.condition}</td>
+            <td style="padding:0.5rem 0;color:#555;">${c.status}</td>
+            <td style="padding:0.5rem 0;color:#888;">${c.location || '—'}</td>
+          </tr>`).join('')}
+        </tbody>
+      </table>`
+    : '<p style="color:#aaa;font-size:0.875rem;padding:0.5rem 0;">No copies yet.</p>';
+}
+
+function openAddBook() { document.getElementById('add-book-modal').classList.remove('hidden'); }
+
+async function submitAddBook() {
+  try {
+    await api('/books', { method:'POST', body: JSON.stringify({
+      isbn: document.getElementById('b-isbn').value,
+      title: document.getElementById('b-title').value,
+      author: document.getElementById('b-author').value,
+      edition: document.getElementById('b-edition').value,
+      category_id: document.getElementById('b-category').value || null
+    })});
+    closeModal('add-book-modal'); showToast('Book added'); loadBooks();
+  } catch(e) { showToast(e.message,'error'); }
+}
+
+async function submitAddCopy() {
+  try {
+    await api(`/books/${_currentBookId}/copies`, { method:'POST', body: JSON.stringify({
+      condition: document.getElementById('copy-condition').value,
+      location: document.getElementById('copy-location').value
+    })});
+    showToast('Copy added'); await refreshCopies(); loadBooks();
+  } catch(e) { showToast(e.message,'error'); }
+}
+
+function closeModal(id) { document.getElementById(id).classList.add('hidden'); }
+
+document.getElementById('search-input').addEventListener('keydown', e => { if (e.key==='Enter') searchBooks(); });
+
+loadCategories(); loadBooks();
+</script>
+{% endblock %}

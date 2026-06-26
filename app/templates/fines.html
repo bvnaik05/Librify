@@ -1,0 +1,146 @@
+{% extends "base.html" %}
+{% block title %}Fines · Librify{% endblock %}
+
+{% block content %}
+<div style="margin-bottom:2rem;">
+  <h1 style="font-size:1.75rem; color:#111;">Fines</h1>
+  <p style="font-size:0.875rem; color:#888; margin-top:0.15rem;">All overdue and damage fines</p>
+</div>
+
+<!-- Summary bar: all three buckets side by side -->
+<div style="display:grid; grid-template-columns:repeat(3,1fr); gap:1px; background:#e5e3de; border:1px solid #e5e3de; border-radius:6px; overflow:hidden; margin-bottom:2rem;">
+  <div style="background:#fff; padding:1.25rem 1.5rem;">
+    <p style="font-size:0.7rem; color:#888; letter-spacing:0.06em; text-transform:uppercase; margin-bottom:0.4rem;">Total (all)</p>
+    <p id="sum-all" style="font-size:1.75rem; color:#111;">—</p>
+    <p id="cnt-all" style="font-size:0.75rem; color:#aaa; margin-top:0.2rem;">— records</p>
+  </div>
+  <div style="background:#fff; padding:1.25rem 1.5rem;">
+    <p style="font-size:0.7rem; color:#888; letter-spacing:0.06em; text-transform:uppercase; margin-bottom:0.4rem;">Unpaid</p>
+    <p id="sum-unpaid" style="font-size:1.75rem; color:#111;">—</p>
+    <p id="cnt-unpaid" style="font-size:0.75rem; color:#aaa; margin-top:0.2rem;">— records</p>
+  </div>
+  <div style="background:#fff; padding:1.25rem 1.5rem;">
+    <p style="font-size:0.7rem; color:#888; letter-spacing:0.06em; text-transform:uppercase; margin-bottom:0.4rem;">Paid</p>
+    <p id="sum-paid" style="font-size:1.75rem; color:#111;">—</p>
+    <p id="cnt-paid" style="font-size:0.75rem; color:#aaa; margin-top:0.2rem;">— records</p>
+  </div>
+</div>
+
+<!-- Tabs -->
+<div style="display:flex; gap:0; border-bottom:1px solid #e5e3de; margin-bottom:1.5rem;">
+  <button class="ftab" data-status="Unpaid" onclick="switchTab('Unpaid',this)"
+    style="padding:0.5rem 1.1rem;background:none;border:none;border-bottom:2px solid #111;font-size:0.875rem;color:#111;cursor:pointer;font-family:'EB Garamond',Georgia,serif;margin-bottom:-1px;">
+    Unpaid
+  </button>
+  <button class="ftab" data-status="Paid" onclick="switchTab('Paid',this)"
+    style="padding:0.5rem 1.1rem;background:none;border:none;border-bottom:2px solid transparent;font-size:0.875rem;color:#888;cursor:pointer;font-family:'EB Garamond',Georgia,serif;margin-bottom:-1px;">
+    Paid
+  </button>
+  <button class="ftab" data-status="All" onclick="switchTab('All',this)"
+    style="padding:0.5rem 1.1rem;background:none;border:none;border-bottom:2px solid transparent;font-size:0.875rem;color:#888;cursor:pointer;font-family:'EB Garamond',Georgia,serif;margin-bottom:-1px;">
+    All
+  </button>
+</div>
+
+<div style="border:1px solid #e5e3de; border-radius:6px; overflow:hidden;">
+  <div id="fines-table" style="padding:1.25rem; font-size:0.875rem; color:#888;">Loading…</div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+let _allFines = [];
+let _currentTab = 'Unpaid';
+
+async function loadAllFines() {
+  _allFines = await api('/circulation/fines?status=All');
+  updateSummary();
+  renderTable(_currentTab);
+}
+
+function updateSummary() {
+  const all    = _allFines;
+  const unpaid = _allFines.filter(f => f.status === 'Unpaid');
+  const paid   = _allFines.filter(f => f.status === 'Paid');
+
+  const fmt = (arr) => 'Rs ' + arr.reduce((s,f)=>s+f.amount,0).toFixed(0);
+  const cnt = (arr) => arr.length + ' record' + (arr.length !== 1 ? 's' : '');
+
+  document.getElementById('sum-all').textContent    = fmt(all);
+  document.getElementById('cnt-all').textContent    = cnt(all);
+  document.getElementById('sum-unpaid').textContent = fmt(unpaid);
+  document.getElementById('cnt-unpaid').textContent = cnt(unpaid);
+  document.getElementById('sum-paid').textContent   = fmt(paid);
+  document.getElementById('cnt-paid').textContent   = cnt(paid);
+}
+
+function switchTab(status, btn) {
+  _currentTab = status;
+  document.querySelectorAll('.ftab').forEach(b => {
+    b.style.borderBottomColor = 'transparent'; b.style.color = '#888';
+  });
+  btn.style.borderBottomColor = '#111'; btn.style.color = '#111';
+  renderTable(status);
+}
+
+function renderTable(status) {
+  const fines = status === 'All' ? _allFines : _allFines.filter(f => f.status === status);
+  if (!fines.length) {
+    document.getElementById('fines-table').innerHTML =
+      '<p style="text-align:center;color:#aaa;padding:2rem 0;">No records.</p>';
+    return;
+  }
+  document.getElementById('fines-table').innerHTML = `
+    <table style="width:100%;border-collapse:collapse;font-size:0.875rem;">
+      <thead><tr style="border-bottom:1px solid #e5e3de;">
+        ${['#','Member','Book','Type','Amount','Returned','Status',''].map(h =>
+          `<th style="text-align:left;padding:0 0 0.5rem;font-weight:500;color:#555;font-size:0.72rem;letter-spacing:0.04em;text-transform:uppercase;">${h}</th>`
+        ).join('')}
+      </tr></thead>
+      <tbody>
+        ${fines.map(f => `
+          <tr style="border-bottom:1px solid #f0ede8;">
+            <td style="padding:0.65rem 0;color:#aaa;font-size:0.78rem;">${f.id}</td>
+            <td style="padding:0.65rem 0;">
+              <span style="color:#111;">${f.first_name} ${f.last_name}</span><br>
+              <span style="font-size:0.78rem;color:#aaa;">${f.member_code}</span>
+            </td>
+            <td style="padding:0.65rem 0;color:#555;max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${f.title}</td>
+            <td style="padding:0.65rem 0;color:#888;">${f.fine_type}</td>
+            <td style="padding:0.65rem 0;font-weight:500;color:#111;">Rs ${f.amount.toFixed(0)}</td>
+            <td style="padding:0.65rem 0;color:#888;font-size:0.85rem;">${f.return_date}</td>
+            <td style="padding:0.65rem 0;color:${f.status==='Paid'?'#aaa':'#555'};">
+              ${f.status === 'Paid'
+                ? `<span style="font-size:0.8rem;">Paid ${f.paid_date || ''}</span>`
+                : '<span style="font-size:0.8rem;">Unpaid</span>'}
+            </td>
+            <td style="padding:0.65rem 0;text-align:right;">
+              ${f.status === 'Unpaid'
+                ? `<button onclick="payFine(${f.id},this)"
+                    style="padding:0.3rem 0.75rem;background:#111;color:#fff;border:none;border-radius:4px;font-size:0.8rem;cursor:pointer;font-family:'EB Garamond',Georgia,serif;">
+                    Pay
+                  </button>`
+                : ''}
+            </td>
+          </tr>
+        `).join('')}
+      </tbody>
+    </table>`;
+}
+
+async function payFine(id, btn) {
+  if (!confirm('Mark this fine as paid?')) return;
+  btn.disabled = true; btn.textContent = '…';
+  try {
+    await api('/circulation/fines/' + id + '/pay', { method: 'POST' });
+    showToast('Fine settled');
+    await loadAllFines();
+  } catch(e) {
+    showToast(e.message, 'error');
+    btn.disabled = false; btn.textContent = 'Pay';
+  }
+}
+
+loadAllFines();
+</script>
+{% endblock %}

@@ -1,0 +1,91 @@
+{% extends "base.html" %}
+{% block title %}Dashboard · Librify{% endblock %}
+
+{% block content %}
+<h1 style="font-size:1.75rem; color:#111; margin-bottom:0.25rem;">Overview</h1>
+<p style="font-size:0.875rem; color:#888; margin-bottom:2rem;">{{ "{}" }}</p>
+
+<!-- Stat row -->
+<div id="stats-grid" style="display:grid; grid-template-columns:repeat(5,1fr); gap:1px; background:#e5e3de; border:1px solid #e5e3de; border-radius:6px; overflow:hidden; margin-bottom:2rem;">
+  <div style="background:#fff; padding:1.25rem 1.5rem;">
+    <p style="font-size:0.7rem; color:#888; letter-spacing:0.06em; text-transform:uppercase; margin-bottom:0.4rem;">Titles</p>
+    <p id="s-books" style="font-size:2rem; color:#111;">—</p>
+  </div>
+  <div style="background:#fff; padding:1.25rem 1.5rem;">
+    <p style="font-size:0.7rem; color:#888; letter-spacing:0.06em; text-transform:uppercase; margin-bottom:0.4rem;">Available</p>
+    <p id="s-available" style="font-size:2rem; color:#111;">—</p>
+  </div>
+  <div style="background:#fff; padding:1.25rem 1.5rem;">
+    <p style="font-size:0.7rem; color:#888; letter-spacing:0.06em; text-transform:uppercase; margin-bottom:0.4rem;">Overdue / Unpaid</p>
+    <p id="s-overdue" style="font-size:2rem; color:#111;">—</p>
+    <p id="s-overdue-sub" style="font-size:0.72rem; color:#aaa; margin-top:0.2rem;">— members</p>
+  </div>
+  <div style="background:#fff; padding:1.25rem 1.5rem;">
+    <p style="font-size:0.7rem; color:#888; letter-spacing:0.06em; text-transform:uppercase; margin-bottom:0.4rem;">Members</p>
+    <p id="s-members" style="font-size:2rem; color:#111;">—</p>
+  </div>
+  <div style="background:#fff; padding:1.25rem 1.5rem;">
+    <p style="font-size:0.7rem; color:#888; letter-spacing:0.06em; text-transform:uppercase; margin-bottom:0.4rem;">Unpaid Fines</p>
+    <p id="s-fines" style="font-size:1.6rem; color:#111;">—</p>
+    <p id="s-fines-count" style="font-size:0.75rem; color:#aaa; margin-top:0.2rem;">— records</p>
+  </div>
+</div>
+
+<!-- Overdue table -->
+<div style="margin-bottom:0.75rem; display:flex; align-items:baseline; justify-content:space-between;">
+  <h2 style="font-size:1.1rem; color:#111;">Overdue Issues</h2>
+  <span id="overdue-count" style="font-size:0.8rem; color:#888;">—</span>
+</div>
+<div style="border:1px solid #e5e3de; border-radius:6px; overflow:hidden;">
+  <div id="overdue-table" style="padding:1.25rem; font-size:0.875rem; color:#888;">Loading…</div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+async function loadStats() {
+  const s = await api('/stats');
+  document.getElementById('s-books').textContent = s.total_books;
+  document.getElementById('s-available').textContent = s.available_copies;
+  document.getElementById('s-overdue').textContent = s.overdue_issues;
+  document.getElementById('s-overdue-sub').textContent =
+    s.active_overdue + ' books out · ' + s.unpaid_fine_members + ' fines pending';
+  document.getElementById('s-members').textContent = s.active_members;
+  document.getElementById('s-fines').textContent = 'Rs ' + s.unpaid_fines_total.toFixed(0);
+  document.getElementById('s-fines-count').textContent = s.unpaid_fines_count + ' record' + (s.unpaid_fines_count !== 1 ? 's' : '');
+}
+
+async function loadOverdue() {
+  const rows = await api('/overdue');
+  document.getElementById('overdue-count').textContent = rows.length + ' record' + (rows.length !== 1 ? 's' : '');
+  if (!rows.length) {
+    document.getElementById('overdue-table').innerHTML = '<p style="text-align:center;color:#aaa;padding:2rem 0;font-size:0.875rem;">No overdue issues.</p>';
+    return;
+  }
+  document.getElementById('overdue-table').innerHTML = `
+    <table style="width:100%; border-collapse:collapse; font-size:0.875rem;">
+      <thead>
+        <tr style="border-bottom:1px solid #e5e3de;">
+          <th style="text-align:left; padding:0 0 0.5rem; font-weight:500; color:#555; font-size:0.75rem; letter-spacing:0.04em; text-transform:uppercase;">Member</th>
+          <th style="text-align:left; padding:0 0 0.5rem; font-weight:500; color:#555; font-size:0.75rem; letter-spacing:0.04em; text-transform:uppercase;">Book</th>
+          <th style="text-align:left; padding:0 0 0.5rem; font-weight:500; color:#555; font-size:0.75rem; letter-spacing:0.04em; text-transform:uppercase;">Due</th>
+          <th style="text-align:left; padding:0 0 0.5rem; font-weight:500; color:#555; font-size:0.75rem; letter-spacing:0.04em; text-transform:uppercase;">Days</th>
+        </tr>
+      </thead>
+      <tbody>
+        ${rows.map(r => `
+          <tr style="border-bottom:1px solid #f0ede8;">
+            <td style="padding:0.6rem 0;">${r.first_name} ${r.last_name}<br><span style="font-size:0.75rem;color:#aaa;">${r.member_code}</span></td>
+            <td style="padding:0.6rem 0;color:#555;">${r.title}</td>
+            <td style="padding:0.6rem 0;color:#333;">${r.due_date}</td>
+            <td style="padding:0.6rem 0;font-weight:500;">${Math.floor(r.days_overdue)}</td>
+          </tr>
+        `).join('')}
+      </tbody>
+    </table>
+  `;
+}
+
+loadStats(); loadOverdue();
+</script>
+{% endblock %}

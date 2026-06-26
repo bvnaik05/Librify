@@ -33,16 +33,22 @@ def get_member_by_id(member_id):
 def get_member_history(member_id):
     db = get_db()
     return db.execute('''
-        SELECT bi.id, bi.issue_date, bi.due_date, 
+        SELECT bi.id, bi.issue_date, bi.due_date,
                bi.status, b.title, b.isbn,
                br.return_date, br.condition_at_return,
-               f.amount as fine_amount, f.status as fine_status
+               COALESCE(SUM(f.amount), 0)                        AS fine_amount,
+               COALESCE(SUM(CASE WHEN f.status='Unpaid' THEN f.amount END), 0) AS fine_unpaid,
+               COALESCE(SUM(CASE WHEN f.status='Paid'   THEN f.amount END), 0) AS fine_paid,
+               CASE WHEN COUNT(f.id) = 0 THEN NULL
+                    WHEN SUM(CASE WHEN f.status='Unpaid' THEN 1 END) > 0 THEN 'Unpaid'
+                    ELSE 'Paid' END                              AS fine_status
         FROM book_issues bi
         JOIN copies c ON bi.copy_id = c.id
         JOIN books b ON c.book_id = b.id
         LEFT JOIN book_returns br ON br.issue_id = bi.id
         LEFT JOIN fines f ON f.return_id = br.id
         WHERE bi.member_id = ?
+        GROUP BY bi.id
         ORDER BY bi.issue_date DESC
     ''', (member_id,)).fetchall()
 
