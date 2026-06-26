@@ -32,13 +32,9 @@ def issue_book(copy_id, member_id, issued_by=1):
     if member['status'] != 'Active':
         raise ValueError("Member is not active")
 
-    max_books = _get_setting('max_books_per_member', 3)
     active_count = circulation_repository.count_active_issues_for_member(member_id)
-    if active_count >= max_books:
-        raise ValueError(
-            f"Member has reached the borrowing limit of {max_books} book(s). "
-            "Return a book before issuing another."
-        )
+    if active_count >= 1:
+        raise ValueError("Member already has a book issued. Return it before issuing another.")
 
     loan_days = _get_setting('loan_period_days', 14)
     issue_date = date.today()
@@ -72,7 +68,7 @@ def calculate_return_fines(issue_id, condition_at_return):
     if is_overdue:
         overdue_fine = (return_date - due_date).days * fine_per_day
 
-    original_condition = issue.get('copy_condition', 'Good')
+    original_condition = issue['copy_condition'] if issue['copy_condition'] else 'Good'
     damage_fine = _calculate_damage_fine(original_condition, condition_at_return)
 
     return {
@@ -110,7 +106,7 @@ def return_book(issue_id, condition_at_return, processed_by=1, notes='', fine_co
     if is_overdue:
         overdue_fine = (return_date - due_date).days * fine_per_day
 
-    original_condition = issue.get('copy_condition', 'Good')
+    original_condition = issue['copy_condition'] if issue['copy_condition'] else 'Good'
     damage_fine = _calculate_damage_fine(original_condition, condition_at_return)
     total_fine = overdue_fine + damage_fine
 
