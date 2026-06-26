@@ -2,11 +2,75 @@
 {% block title %}Dashboard · Librify{% endblock %}
 
 {% block content %}
-<h1 style="font-size:1.75rem; color:#111; margin-bottom:0.25rem;">Overview</h1>
-<p style="font-size:0.875rem; color:#888; margin-bottom:2rem;">{{ "{}" }}</p>
+<!-- Sticky issue / return bar -->
+<div style="position:sticky; top:0; z-index:20; background:#f5f4f0; padding:0.875rem 0 0.875rem; margin-bottom:2rem; border-bottom:1px solid #e5e3de;">
+  <div style="display:grid; grid-template-columns:1fr 1fr; gap:1rem;">
 
-<!-- Stat row -->
-<div id="stats-grid" style="display:grid; grid-template-columns:repeat(5,1fr); gap:1px; background:#e5e3de; border:1px solid #e5e3de; border-radius:6px; overflow:hidden; margin-bottom:2rem;">
+    <!-- Issue -->
+    <div style="background:#fff; border:1px solid #e5e3de; border-radius:6px; padding:1rem 1.25rem;">
+      <p style="font-size:0.7rem; letter-spacing:0.06em; text-transform:uppercase; color:#888; margin-bottom:0.75rem;">Issue Book</p>
+      <div style="display:flex; gap:0.5rem; align-items:flex-end;">
+        <div style="flex:1;">
+          <label style="display:block; font-size:0.72rem; color:#999; margin-bottom:0.2rem;">Copy ID</label>
+          <input id="q-copy-id" type="number" placeholder="#"
+            style="width:100%;padding:0.4rem 0.6rem;border:1px solid #d1cfc9;border-radius:4px;font-size:0.9rem;font-family:'EB Garamond',Georgia,serif;background:#fafaf8;outline:none;" />
+        </div>
+        <div style="flex:1;">
+          <label style="display:block; font-size:0.72rem; color:#999; margin-bottom:0.2rem;">Member ID</label>
+          <input id="q-member-id" type="number" placeholder="#"
+            style="width:100%;padding:0.4rem 0.6rem;border:1px solid #d1cfc9;border-radius:4px;font-size:0.9rem;font-family:'EB Garamond',Georgia,serif;background:#fafaf8;outline:none;" />
+        </div>
+        <button onclick="quickIssue()"
+          style="padding:0.4rem 1rem;background:#111;color:#fff;border:none;border-radius:4px;font-size:0.875rem;cursor:pointer;font-family:'EB Garamond',Georgia,serif;white-space:nowrap;">
+          Issue
+        </button>
+      </div>
+      <div id="q-issue-msg" style="display:none;font-size:0.8rem;margin-top:0.5rem;padding:0.35rem 0.6rem;border-radius:4px;"></div>
+    </div>
+
+    <!-- Return -->
+    <div style="background:#fff; border:1px solid #e5e3de; border-radius:6px; padding:1rem 1.25rem;">
+      <p style="font-size:0.7rem; letter-spacing:0.06em; text-transform:uppercase; color:#888; margin-bottom:0.75rem;">Return Book</p>
+      <div style="display:flex; gap:0.5rem; align-items:flex-end;">
+        <div style="flex:1;">
+          <label style="display:block; font-size:0.72rem; color:#999; margin-bottom:0.2rem;">Issue ID</label>
+          <input id="q-issue-id" type="number" placeholder="#"
+            style="width:100%;padding:0.4rem 0.6rem;border:1px solid #d1cfc9;border-radius:4px;font-size:0.9rem;font-family:'EB Garamond',Georgia,serif;background:#fafaf8;outline:none;" />
+        </div>
+        <div style="flex:1;">
+          <label style="display:block; font-size:0.72rem; color:#999; margin-bottom:0.2rem;">Condition</label>
+          <select id="q-condition"
+            style="width:100%;padding:0.4rem 0.6rem;border:1px solid #d1cfc9;border-radius:4px;font-size:0.9rem;font-family:'EB Garamond',Georgia,serif;background:#fafaf8;">
+            <option>Good</option><option>Fair</option><option>Poor</option>
+          </select>
+        </div>
+        <button onclick="quickReturn(false)"
+          style="padding:0.4rem 1rem;background:#111;color:#fff;border:none;border-radius:4px;font-size:0.875rem;cursor:pointer;font-family:'EB Garamond',Georgia,serif;white-space:nowrap;">
+          Return
+        </button>
+      </div>
+      <!-- Fine confirmation -->
+      <div id="q-fine-panel" style="display:none;margin-top:0.6rem;padding:0.5rem 0.6rem;background:#f5f4f0;border-radius:4px;font-size:0.82rem;">
+        <span id="q-fine-msg" style="color:#333;"></span>
+        <div style="display:flex;gap:0.4rem;margin-top:0.4rem;">
+          <button onclick="quickReturn(true)"
+            style="flex:1;padding:0.35rem 0.5rem;background:#111;color:#fff;border:none;border-radius:4px;font-size:0.8rem;cursor:pointer;font-family:'EB Garamond',Georgia,serif;">
+            Fine Collected — Confirm Return
+          </button>
+          <button onclick="clearReturnFine()"
+            style="padding:0.35rem 0.6rem;background:#fff;color:#555;border:1px solid #d1cfc9;border-radius:4px;font-size:0.8rem;cursor:pointer;font-family:'EB Garamond',Georgia,serif;">
+            Cancel
+          </button>
+        </div>
+      </div>
+      <div id="q-return-msg" style="display:none;font-size:0.8rem;margin-top:0.5rem;padding:0.35rem 0.6rem;border-radius:4px;"></div>
+    </div>
+
+  </div>
+</div>
+
+<!-- Stat row — 4 cards, no separate "Unpaid Fines" card -->
+<div style="display:grid; grid-template-columns:repeat(4,1fr); gap:1px; background:#e5e3de; border:1px solid #e5e3de; border-radius:6px; overflow:hidden; margin-bottom:2rem;">
   <div style="background:#fff; padding:1.25rem 1.5rem;">
     <p style="font-size:0.7rem; color:#888; letter-spacing:0.06em; text-transform:uppercase; margin-bottom:0.4rem;">Titles</p>
     <p id="s-books" style="font-size:2rem; color:#111;">—</p>
@@ -16,24 +80,19 @@
     <p id="s-available" style="font-size:2rem; color:#111;">—</p>
   </div>
   <div style="background:#fff; padding:1.25rem 1.5rem;">
-    <p style="font-size:0.7rem; color:#888; letter-spacing:0.06em; text-transform:uppercase; margin-bottom:0.4rem;">Overdue / Unpaid</p>
+    <p style="font-size:0.7rem; color:#888; letter-spacing:0.06em; text-transform:uppercase; margin-bottom:0.4rem;">Overdue</p>
     <p id="s-overdue" style="font-size:2rem; color:#111;">—</p>
-    <p id="s-overdue-sub" style="font-size:0.72rem; color:#aaa; margin-top:0.2rem;">— members</p>
+    <p id="s-overdue-sub" style="font-size:0.72rem; color:#aaa; margin-top:0.2rem;">—</p>
   </div>
   <div style="background:#fff; padding:1.25rem 1.5rem;">
     <p style="font-size:0.7rem; color:#888; letter-spacing:0.06em; text-transform:uppercase; margin-bottom:0.4rem;">Members</p>
     <p id="s-members" style="font-size:2rem; color:#111;">—</p>
   </div>
-  <div style="background:#fff; padding:1.25rem 1.5rem;">
-    <p style="font-size:0.7rem; color:#888; letter-spacing:0.06em; text-transform:uppercase; margin-bottom:0.4rem;">Unpaid Fines</p>
-    <p id="s-fines" style="font-size:1.6rem; color:#111;">—</p>
-    <p id="s-fines-count" style="font-size:0.75rem; color:#aaa; margin-top:0.2rem;">— records</p>
-  </div>
 </div>
 
 <!-- Overdue table -->
 <div style="margin-bottom:0.75rem; display:flex; align-items:baseline; justify-content:space-between;">
-  <h2 style="font-size:1.1rem; color:#111;">Overdue Issues</h2>
+  <h2 style="font-size:1.1rem; color:#111;">Overdue</h2>
   <span id="overdue-count" style="font-size:0.8rem; color:#888;">—</span>
 </div>
 <div style="border:1px solid #e5e3de; border-radius:6px; overflow:hidden;">
@@ -49,41 +108,123 @@ async function loadStats() {
   document.getElementById('s-available').textContent = s.available_copies;
   document.getElementById('s-overdue').textContent = s.overdue_issues;
   document.getElementById('s-overdue-sub').textContent =
-    s.active_overdue + ' books out · ' + s.unpaid_fine_members + ' fines pending';
+    s.active_overdue + ' books out · Rs ' + (s.unpaid_fines_total||0).toFixed(0) + ' in fines';
   document.getElementById('s-members').textContent = s.active_members;
-  document.getElementById('s-fines').textContent = 'Rs ' + s.unpaid_fines_total.toFixed(0);
-  document.getElementById('s-fines-count').textContent = s.unpaid_fines_count + ' record' + (s.unpaid_fines_count !== 1 ? 's' : '');
 }
 
+const TH = t => `<th style="text-align:left;padding:0 0 0.5rem;font-weight:500;color:#555;font-size:0.72rem;letter-spacing:0.04em;text-transform:uppercase;">${t}</th>`;
+const SEC = (label, count) => `<p style="font-size:0.72rem;letter-spacing:0.06em;text-transform:uppercase;color:#aaa;padding:0.75rem 0 0.4rem;">${label} (${count})</p>`;
+
 async function loadOverdue() {
-  const rows = await api('/overdue');
-  document.getElementById('overdue-count').textContent = rows.length + ' record' + (rows.length !== 1 ? 's' : '');
-  if (!rows.length) {
-    document.getElementById('overdue-table').innerHTML = '<p style="text-align:center;color:#aaa;padding:2rem 0;font-size:0.875rem;">No overdue issues.</p>';
+  const [active, fines] = await Promise.all([
+    api('/overdue'),
+    api('/circulation/fines?status=Unpaid')
+  ]);
+  const unique = new Set([...active.map(r=>r.member_code), ...fines.map(f=>f.member_code)]).size;
+  document.getElementById('overdue-count').textContent = unique + ' member' + (unique!==1?'s':'');
+
+  if (!active.length && !fines.length) {
+    document.getElementById('overdue-table').innerHTML =
+      '<p style="text-align:center;color:#aaa;padding:2rem 0;font-size:0.875rem;">All clear.</p>';
     return;
   }
-  document.getElementById('overdue-table').innerHTML = `
-    <table style="width:100%; border-collapse:collapse; font-size:0.875rem;">
-      <thead>
-        <tr style="border-bottom:1px solid #e5e3de;">
-          <th style="text-align:left; padding:0 0 0.5rem; font-weight:500; color:#555; font-size:0.75rem; letter-spacing:0.04em; text-transform:uppercase;">Member</th>
-          <th style="text-align:left; padding:0 0 0.5rem; font-weight:500; color:#555; font-size:0.75rem; letter-spacing:0.04em; text-transform:uppercase;">Book</th>
-          <th style="text-align:left; padding:0 0 0.5rem; font-weight:500; color:#555; font-size:0.75rem; letter-spacing:0.04em; text-transform:uppercase;">Due</th>
-          <th style="text-align:left; padding:0 0 0.5rem; font-weight:500; color:#555; font-size:0.75rem; letter-spacing:0.04em; text-transform:uppercase;">Days</th>
-        </tr>
-      </thead>
-      <tbody>
-        ${rows.map(r => `
-          <tr style="border-bottom:1px solid #f0ede8;">
-            <td style="padding:0.6rem 0;">${r.first_name} ${r.last_name}<br><span style="font-size:0.75rem;color:#aaa;">${r.member_code}</span></td>
-            <td style="padding:0.6rem 0;color:#555;">${r.title}</td>
-            <td style="padding:0.6rem 0;color:#333;">${r.due_date}</td>
-            <td style="padding:0.6rem 0;font-weight:500;">${Math.floor(r.days_overdue)}</td>
-          </tr>
-        `).join('')}
-      </tbody>
-    </table>
-  `;
+  let html = '';
+  html += SEC('Books still out — past due date', active.length);
+  if (active.length) {
+    html += `<table style="width:100%;border-collapse:collapse;font-size:0.875rem;margin-bottom:0.5rem;">
+      <thead><tr style="border-bottom:1px solid #e5e3de;">${['Member','Book','Due Date','Days Late'].map(TH).join('')}</tr></thead>
+      <tbody>${active.map(r=>`
+        <tr style="border-bottom:1px solid #f0ede8;">
+          <td style="padding:0.6rem 0;">${r.first_name} ${r.last_name}<br><span style="font-size:0.75rem;color:#aaa;">${r.member_code}</span></td>
+          <td style="padding:0.6rem 0;color:#555;">${r.title}</td>
+          <td style="padding:0.6rem 0;color:#333;">${r.due_date}</td>
+          <td style="padding:0.6rem 0;font-weight:500;">${Math.floor(r.days_overdue)}</td>
+        </tr>`).join('')}
+      </tbody></table>`;
+  } else {
+    html += '<p style="font-size:0.85rem;color:#bbb;padding:0.25rem 0 0.75rem;">None.</p>';
+  }
+  html += SEC('Overdue — fine pending', fines.length);
+  if (fines.length) {
+    html += `<table style="width:100%;border-collapse:collapse;font-size:0.875rem;">
+      <thead><tr style="border-bottom:1px solid #e5e3de;">${['Member','Book','Type','Amount'].map(TH).join('')}</tr></thead>
+      <tbody>${fines.map(f=>`
+        <tr style="border-bottom:1px solid #f0ede8;">
+          <td style="padding:0.6rem 0;">${f.first_name} ${f.last_name}<br><span style="font-size:0.75rem;color:#aaa;">${f.member_code}</span></td>
+          <td style="padding:0.6rem 0;color:#555;">${f.title}</td>
+          <td style="padding:0.6rem 0;color:#888;">${f.fine_type}</td>
+          <td style="padding:0.6rem 0;font-weight:500;">Rs ${f.amount.toFixed(0)}</td>
+        </tr>`).join('')}
+      </tbody></table>`;
+  }
+  document.getElementById('overdue-table').innerHTML = html;
+}
+
+// ── Quick Issue ───────────────────────────────────────────────────
+async function quickIssue() {
+  const msg = document.getElementById('q-issue-msg');
+  try {
+    await api('/circulation/issue', { method:'POST', body: JSON.stringify({
+      copy_id: parseInt(document.getElementById('q-copy-id').value),
+      member_id: parseInt(document.getElementById('q-member-id').value)
+    })});
+    msg.style.display='block'; msg.style.background='#f0fdf4'; msg.style.color='#166534';
+    msg.textContent = 'Issued successfully.';
+    document.getElementById('q-copy-id').value='';
+    document.getElementById('q-member-id').value='';
+    loadOverdue(); loadStats();
+    setTimeout(()=>{ msg.style.display='none'; }, 3000);
+  } catch(e) {
+    msg.style.display='block'; msg.style.background='#fef2f2'; msg.style.color='#7f1d1d';
+    msg.textContent = e.message;
+  }
+}
+
+// ── Quick Return ──────────────────────────────────────────────────
+async function quickReturn(fineCollected=false) {
+  const msg = document.getElementById('q-return-msg');
+  const finePanel = document.getElementById('q-fine-panel');
+  msg.style.display='none';
+
+  const res = await fetch('/api/circulation/return', {
+    method:'POST',
+    headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({
+      issue_id: parseInt(document.getElementById('q-issue-id').value),
+      condition: document.getElementById('q-condition').value,
+      fine_collected: fineCollected
+    })
+  });
+  const data = await res.json();
+
+  if (res.status === 402 && data.fine_required) {
+    const parts = [];
+    if (data.days_overdue > 0) parts.push(`${data.days_overdue} days overdue — Rs ${data.overdue_fine}`);
+    if (data.damage_fine > 0) parts.push(`Damage — Rs ${data.damage_fine}`);
+    parts.push(`Total: Rs ${data.total_fine}`);
+    document.getElementById('q-fine-msg').textContent = parts.join(' · ');
+    finePanel.style.display='block';
+    return;
+  }
+
+  finePanel.style.display='none';
+  msg.style.display='block';
+  if (!res.ok) {
+    msg.style.background='#fef2f2'; msg.style.color='#7f1d1d';
+    msg.textContent = data.error || 'Failed';
+  } else {
+    msg.style.background='#f0fdf4'; msg.style.color='#166534';
+    msg.textContent = data.total_fine > 0
+      ? `Returned. Rs ${data.total_fine} collected.`
+      : 'Returned. No fine.';
+    document.getElementById('q-issue-id').value='';
+    loadOverdue(); loadStats();
+    setTimeout(()=>{ msg.style.display='none'; }, 3000);
+  }
+}
+
+function clearReturnFine() {
+  document.getElementById('q-fine-panel').style.display='none';
 }
 
 loadStats(); loadOverdue();
