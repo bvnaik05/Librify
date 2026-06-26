@@ -1,0 +1,123 @@
+{% extends "portal/base.html" %}
+{% block title %}My History · Librify{% endblock %}
+
+{% block content %}
+<div style="margin-bottom:2rem;">
+  <h1 style="font-size:1.75rem;color:#111;">My History</h1>
+  <p style="font-size:0.875rem;color:#888;margin-top:0.2rem;">Borrowing records and fines</p>
+</div>
+
+<!-- Summary -->
+<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:1px;background:#e5e3de;border:1px solid #e5e3de;border-radius:6px;overflow:hidden;margin-bottom:2rem;">
+  <div style="background:#fff;padding:1.25rem 1.5rem;">
+    <p style="font-size:0.7rem;color:#888;letter-spacing:0.06em;text-transform:uppercase;margin-bottom:0.4rem;">Books Borrowed</p>
+    <p id="h-count" style="font-size:2rem;color:#111;">—</p>
+  </div>
+  <div style="background:#fff;padding:1.25rem 1.5rem;">
+    <p style="font-size:0.7rem;color:#888;letter-spacing:0.06em;text-transform:uppercase;margin-bottom:0.4rem;">Total Fines</p>
+    <p id="h-fines" style="font-size:2rem;color:#111;">—</p>
+  </div>
+  <div style="background:#fff;padding:1.25rem 1.5rem;">
+    <p style="font-size:0.7rem;color:#888;letter-spacing:0.06em;text-transform:uppercase;margin-bottom:0.4rem;">Overdue</p>
+    <p id="h-overdue" style="font-size:2rem;color:#111;">—</p>
+  </div>
+</div>
+
+<!-- Tabs -->
+<div style="display:flex;gap:0;border-bottom:1px solid #e5e3de;margin-bottom:1.5rem;">
+  <button class="htab" onclick="switchTab('history',this)"
+    style="padding:0.5rem 1.1rem;background:none;border:none;border-bottom:2px solid #111;font-size:0.875rem;color:#111;cursor:pointer;font-family:'EB Garamond',Georgia,serif;margin-bottom:-1px;">
+    Borrowing History
+  </button>
+  <button class="htab" onclick="switchTab('fines',this)"
+    style="padding:0.5rem 1.1rem;background:none;border:none;border-bottom:2px solid transparent;font-size:0.875rem;color:#888;cursor:pointer;font-family:'EB Garamond',Georgia,serif;margin-bottom:-1px;">
+    Fine Records
+  </button>
+</div>
+
+<div id="tab-history" class="card" style="overflow:hidden;">
+  <div id="history-table" style="padding:1.25rem;color:#888;font-size:0.875rem;">Loading…</div>
+</div>
+
+<div id="tab-fines" style="display:none;" class="card">
+  <div id="fines-table" style="padding:1.25rem;color:#888;font-size:0.875rem;">Loading…</div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const TH = t => `<th style="text-align:left;padding:0 0.75rem 0.5rem;font-weight:500;color:#555;font-size:0.72rem;letter-spacing:0.04em;text-transform:uppercase;">${t}</th>`;
+const TD = (v, style='') => `<td style="padding:0.65rem 0.75rem;${style}">${v}</td>`;
+
+async function loadHistory() {
+  const [history, fines] = await Promise.all([
+    papi('/api/my-history'),
+    papi('/api/my-fines')
+  ]);
+
+  // Summary
+  document.getElementById('h-count').textContent = history.length;
+  const totalFines = fines.reduce((s,f)=>s+f.amount, 0);
+  document.getElementById('h-fines').textContent = totalFines > 0 ? 'Rs ' + totalFines.toFixed(0) : '—';
+  const overdueCount = history.filter(h=>h.fine_total>0).length;
+  document.getElementById('h-overdue').textContent = overdueCount || '—';
+
+  // History table
+  if (!history.length) {
+    document.getElementById('history-table').innerHTML = '<p style="text-align:center;color:#aaa;padding:2rem 0;">No borrowing history yet.</p>';
+  } else {
+    document.getElementById('history-table').innerHTML = `
+      <table style="width:100%;border-collapse:collapse;font-size:0.875rem;">
+        <thead><tr style="border-bottom:1px solid #e5e3de;">
+          ${['Book','Issued','Returned','Condition','Fine'].map(TH).join('')}
+        </tr></thead>
+        <tbody>
+          ${history.map(h => `<tr style="border-bottom:1px solid #f0ede8;">
+            ${TD(`<span style="font-weight:500;color:#111;">${h.title}</span><br><span style="font-size:0.78rem;color:#aaa;">${h.author}</span>`)}
+            ${TD(h.issue_date, 'color:#888;font-size:0.85rem;')}
+            ${TD(h.return_date||'—', 'color:#888;font-size:0.85rem;')}
+            ${TD(h.condition_at_return||'—', 'color:#888;')}
+            ${TD(h.fine_total > 0
+              ? `Rs ${h.fine_total.toFixed(0)} <span style="font-size:0.78rem;color:${h.fine_status==='Overdue'?'#b91c1c':'#aaa'};">(${h.fine_status})</span>`
+              : '<span style="color:#bbb;">—</span>')}
+          </tr>`).join('')}
+        </tbody>
+      </table>`;
+  }
+
+  // Fines table
+  if (!fines.length) {
+    document.getElementById('fines-table').innerHTML = '<p style="text-align:center;color:#aaa;padding:2rem 0;">No fine records.</p>';
+  } else {
+    document.getElementById('fines-table').innerHTML = `
+      <table style="width:100%;border-collapse:collapse;font-size:0.875rem;">
+        <thead><tr style="border-bottom:1px solid #e5e3de;">
+          ${['Book','Type','Amount','Returned','Status'].map(TH).join('')}
+        </tr></thead>
+        <tbody>
+          ${fines.map(f=>`<tr style="border-bottom:1px solid #f0ede8;">
+            ${TD(`<span style="font-weight:500;color:#111;">${f.title}</span>`)}
+            ${TD(f.fine_type, 'color:#888;')}
+            ${TD('Rs ' + f.amount.toFixed(0), 'font-weight:500;color:#111;')}
+            ${TD(f.return_date, 'color:#888;font-size:0.85rem;')}
+            ${TD(f.status==='Paid'
+              ? `<span style="color:#aaa;">Paid ${f.paid_date||''}</span>`
+              : `<span style="color:#b91c1c;font-weight:500;">Overdue</span>`)}
+          </tr>`).join('')}
+        </tbody>
+      </table>`;
+  }
+}
+
+function switchTab(name, btn) {
+  document.getElementById('tab-history').style.display = name==='history' ? '' : 'none';
+  document.getElementById('tab-fines').style.display   = name==='fines'   ? '' : 'none';
+  document.querySelectorAll('.htab').forEach(b => {
+    b.style.borderBottomColor='transparent'; b.style.color='#888';
+  });
+  btn.style.borderBottomColor='#111'; btn.style.color='#111';
+}
+
+loadHistory();
+</script>
+{% endblock %}

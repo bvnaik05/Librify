@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Member Login · Librify</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=EB+Garamond:wght@400;500&family=Playfair+Display:wght@500;600&display=swap" rel="stylesheet" />
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: 'EB Garamond', Georgia, serif; background: #f5f4f0; min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 1rem; }
+    .box { background: #fff; border: 1px solid #e5e3de; border-radius: 6px; width: 100%; max-width: 360px; padding: 2.5rem 2rem; }
+    h1 { font-family: 'Playfair Display', Georgia, serif; font-size: 1.75rem; color: #111; margin-bottom: 0.2rem; }
+    .sub { font-size: 0.875rem; color: #888; margin-bottom: 2rem; }
+    label { display: block; font-size: 0.78rem; color: #666; margin-bottom: 0.25rem; letter-spacing: 0.02em; }
+    input { width: 100%; padding: 0.5rem 0.75rem; border: 1px solid #d1cfc9; border-radius: 4px; font-family: 'EB Garamond', Georgia, serif; font-size: 1rem; color: #111; background: #fafaf8; outline: none; transition: border-color 0.15s; margin-bottom: 1rem; }
+    input:focus { border-color: #111; background: #fff; }
+    .error { background: #fef2f2; color: #7f1d1d; border: 1px solid #fecaca; border-radius: 4px; padding: 0.5rem 0.75rem; font-size: 0.875rem; margin-bottom: 1rem; display: none; }
+    button[type=submit] { width: 100%; padding: 0.6rem; background: #111; color: #fff; border: none; border-radius: 4px; font-family: 'EB Garamond', Georgia, serif; font-size: 1rem; cursor: pointer; }
+    button[type=submit]:hover { background: #333; }
+    button[type=submit]:disabled { background: #888; cursor: not-allowed; }
+    .staff-link { text-align: center; margin-top: 1.5rem; font-size: 0.82rem; color: #aaa; }
+    .staff-link a { color: #888; text-decoration: none; }
+    .staff-link a:hover { color: #333; }
+  </style>
+</head>
+<body>
+  <div class="box">
+    <h1>Librify</h1>
+    <p class="sub">Member Portal</p>
+    <form id="login-form">
+      <label>Member Code</label>
+      <input id="member-code" type="text" placeholder="e.g. LIBABC123" autocomplete="username" style="text-transform:uppercase;" />
+      <label>Phone Number</label>
+      <input id="phone" type="tel" placeholder="Registered phone number" autocomplete="tel" />
+      <div id="error-msg" class="error"></div>
+      <button type="submit" id="submit-btn">Sign in</button>
+    </form>
+    <div style="margin-top:1.25rem;padding-top:1.25rem;border-top:1px solid #e5e3de;">
+      <p style="font-size:0.75rem;color:#aaa;text-align:center;margin-bottom:0.6rem;letter-spacing:0.02em;">Demo accounts</p>
+      <div style="display:flex;flex-direction:column;gap:0.35rem;">
+        <button type="button" onclick="demoLogin('LIB51AEC8','9876543210')"
+          style="width:100%;padding:0.4rem;background:#fafaf8;color:#555;border:1px solid #e5e3de;border-radius:4px;font-family:'EB Garamond',Georgia,serif;font-size:0.85rem;cursor:pointer;text-align:left;padding-left:0.75rem;">
+          Aarav Sharma <span style="color:#bbb;float:right;font-size:0.78rem;">LIB51AEC8</span>
+        </button>
+        <button type="button" onclick="demoLogin('LIBC4BDF0','9845612370')"
+          style="width:100%;padding:0.4rem;background:#fafaf8;color:#555;border:1px solid #e5e3de;border-radius:4px;font-family:'EB Garamond',Georgia,serif;font-size:0.85rem;cursor:pointer;text-align:left;padding-left:0.75rem;">
+          Priya Patel <span style="color:#bbb;float:right;font-size:0.78rem;">LIBC4BDF0</span>
+        </button>
+        <button type="button" onclick="demoLogin('LIB4E569A','9768901236')"
+          style="width:100%;padding:0.4rem;background:#fafaf8;color:#555;border:1px solid #e5e3de;border-radius:4px;font-family:'EB Garamond',Georgia,serif;font-size:0.85rem;cursor:pointer;text-align:left;padding-left:0.75rem;">
+          Kavya Singh <span style="color:#bbb;float:right;font-size:0.78rem;">LIB4E569A</span>
+        </button>
+      </div>
+    </div>
+    <p class="staff-link" style="margin-top:1rem;">Staff? <a href="/">Go to admin portal</a></p>
+  </div>
+  <script>
+    document.getElementById('login-form').addEventListener('submit', async e => {
+      e.preventDefault();
+      const btn = document.getElementById('submit-btn');
+      const err = document.getElementById('error-msg');
+      btn.textContent = 'Signing in…'; btn.disabled = true; err.style.display = 'none';
+      try {
+        const res = await fetch('/portal/auth/login', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            member_code: document.getElementById('member-code').value.trim(),
+            phone: document.getElementById('phone').value.trim()
+          })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Login failed');
+        window.location = '/portal/home';
+      } catch (ex) {
+        err.textContent = ex.message; err.style.display = 'block';
+        btn.textContent = 'Sign in'; btn.disabled = false;
+      }
+    });
+    document.getElementById('member-code').addEventListener('input', function() {
+      this.value = this.value.toUpperCase();
+    });
+
+    function demoLogin(code, phone) {
+      document.getElementById('member-code').value = code;
+      document.getElementById('phone').value = phone;
+      document.getElementById('login-form').dispatchEvent(new Event('submit'));
+    }
+  </script>
+</body>
+</html>

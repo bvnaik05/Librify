@@ -12,10 +12,12 @@ def create_app():
     from app.routes.api import api_bp
     from app.routes.users import users_bp
     from app.routes.pages import pages_bp
+    from app.routes.portal import portal_bp
 
     app.register_blueprint(auth_bp)
     app.register_blueprint(api_bp)
     app.register_blueprint(users_bp)
     app.register_blueprint(pages_bp)
+    app.register_blueprint(portal_bp)
 
     return app

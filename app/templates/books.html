@@ -79,7 +79,7 @@ async function init() {
     api('/books'),
     api('/categories')
   ]);
-  buildCategoryCards();
+  buildCategoryCards(null);
   renderByCategory(_allBooks);
 
   const opts = _categories.map(c=>`<option value="${c.id}">${c.name}</option>`).join('');
@@ -97,67 +97,52 @@ async function init() {
 }
 
 // ── Category cards ────────────────────────────────────────────────
-function buildCategoryCards() {
+function buildCategoryCards(activeCatId) {
   const counts = {};
   _allBooks.forEach(b => {
     const k = b.category_name || 'Uncategorised';
     counts[k] = (counts[k]||0) + 1;
   });
-
   const totalAvail = _allBooks.reduce((s,b)=>s+b.available_copies,0);
 
-  // "All" card + one per category
-  const allCard = cardHtml(null, 'All Categories', _allBooks.length, totalAvail, true);
-  const catCards = _categories
+  const allActive = activeCatId === null || activeCatId === undefined;
+  let html = cardHtml(null, 'All Categories', _allBooks.length, totalAvail, allActive);
+
+  _categories
     .filter(c => counts[c.name])
     .sort((a,b)=> (counts[b.name]||0) - (counts[a.name]||0))
-    .map(c => {
+    .forEach(c => {
       const books = _allBooks.filter(b => b.category_name === c.name);
       const avail = books.reduce((s,b)=>s+b.available_copies,0);
-      return cardHtml(c.id, c.name, counts[c.name]||0, avail, false);
+      html += cardHtml(c.id, c.name, counts[c.name]||0, avail, activeCatId === c.id);
     });
 
-  document.getElementById('cat-cards').innerHTML = allCard + catCards.join('');
+  document.getElementById('cat-cards').innerHTML = html;
 }
 
 function cardHtml(catId, name, count, avail, active) {
-  const id = catId === null ? 'card-all' : 'card-' + catId;
+  const id     = catId === null ? 'card-all' : 'card-' + catId;
   const border = active ? '2px solid #111' : '1px solid #e5e3de';
   const bg     = active ? '#111' : '#fff';
-  const nameC  = active ? '#fff' : '#111';
-  const metaC  = active ? 'rgba(255,255,255,0.55)' : '#aaa';
-  const availC = active ? 'rgba(255,255,255,0.8)' : '#555';
+  const textC  = active ? '#fff' : '#111';
+  const mutedC = active ? 'rgba(255,255,255,0.5)' : '#aaa';
   return `
-    <button id="${id}" onclick="filterCat(${catId},this)"
+    <button id="${id}" onclick="filterCat(${catId})"
       style="text-align:left;padding:0.65rem 0.9rem;border:${border};border-radius:6px;background:${bg};cursor:pointer;font-family:'EB Garamond',Georgia,serif;width:100%;display:flex;align-items:baseline;justify-content:space-between;gap:0.5rem;">
-      <span style="font-size:0.875rem;font-weight:500;color:${nameC};overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${name}</span>
-      <span style="white-space:nowrap;flex-shrink:0;">
-        <span style="font-size:1rem;color:${nameC};">${count}</span>
-        <span style="font-size:0.72rem;color:${metaC};margin-left:0.2rem;">${avail} avail.</span>
+      <span style="font-size:0.875rem;font-weight:500;color:${textC};overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${name}</span>
+      <span style="white-space:nowrap;flex-shrink:0;font-size:0.875rem;color:${textC};">${count}
+        <span style="font-size:0.72rem;color:${mutedC};margin-left:0.15rem;">${avail} avail.</span>
       </span>
     </button>`;
 }
 
-function filterCat(catId, btn) {
+function filterCat(catId) {
   _activeCat = catId;
   _searching = false;
   document.getElementById('search-input').value = '';
-
-  // Re-render all cards to update active state
-  buildCategoryCards();
-  // Re-activate clicked card
-  const id = catId === null ? 'card-all' : 'card-' + catId;
-  const el = document.getElementById(id);
-  if (el) {
-    el.style.border = '2px solid #111';
-    el.style.background = '#111';
-    el.querySelectorAll('p').forEach((p,i) => {
-      p.style.color = i===3 ? 'rgba(255,255,255,0.8)' : (i===2 ? 'rgba(255,255,255,0.55)' : '#fff');
-    });
-  }
-
+  buildCategoryCards(catId);
   const filtered = catId === null ? _allBooks : _allBooks.filter(b => {
-    const cat = _categories.find(c=>c.id===catId);
+    const cat = _categories.find(c => c.id === catId);
     return cat && b.category_name === cat.name;
   });
   renderByCategory(filtered, catId !== null);
@@ -206,24 +191,35 @@ function renderByCategory(books, singleCat=false) {
   }).join('');
 }
 
-function bookTable(books) {
-  return `<table style="width:100%;border-collapse:collapse;font-size:0.875rem;">
-    <thead><tr style="border-bottom:1px solid #e5e3de;">
-      ${['Title / Author','ISBN','Available','Total',''].map(h=>
-        `<th style="text-align:left;padding:0.6rem 0.75rem 0.5rem;font-weight:500;color:#555;font-size:0.72rem;letter-spacing:0.04em;text-transform:uppercase;">${h}</th>`
-      ).join('')}
-    </tr></thead>
+const P = 'padding:0.65rem 0.75rem';
+const TH = h => `<th style="text-align:left;${P} 0.5rem;font-weight:500;color:#555;font-size:0.72rem;letter-spacing:0.04em;text-transform:uppercase;">${h}</th>`;
+
+function bookTable(books, showCategory=false) {
+  const cols = showCategory
+    ? ['Title / Author','Category','Avail.','']
+    : ['Title / Author','ISBN','Avail.','Total',''];
+  return `<table style="width:100%;border-collapse:collapse;font-size:0.875rem;table-layout:fixed;">
+    <colgroup>
+      <col style="width:auto;">
+      <col style="width:${showCategory?'120px':'160px'};">
+      <col style="width:70px;">
+      ${showCategory ? '' : '<col style="width:60px;">'}
+      <col style="width:80px;">
+    </colgroup>
+    <thead><tr style="border-bottom:1px solid #e5e3de;">${cols.map(TH).join('')}</tr></thead>
     <tbody>
       ${books.map(b=>`
         <tr style="border-bottom:1px solid #f0ede8;">
-          <td style="padding:0.65rem 0.75rem;">
+          <td style="${P};">
             <span style="font-weight:500;color:#111;">${b.title}</span><br>
-            <span style="font-size:0.78rem;color:#aaa;">${b.author}${b.edition?' · '+b.edition:''}</span>
+            <span style="font-size:0.78rem;color:#aaa;">${b.author}${(!showCategory&&b.edition)?' · '+b.edition:''}</span>
           </td>
-          <td style="padding:0.65rem 0.75rem;color:#888;font-size:0.78rem;">${b.isbn}</td>
-          <td style="padding:0.65rem 0.75rem;color:${b.available_copies>0?'#111':'#ccc'};">${b.available_copies}</td>
-          <td style="padding:0.65rem 0.75rem;color:#bbb;">${b.total_copies}</td>
-          <td style="padding:0.65rem 0.75rem;text-align:right;">
+          ${showCategory
+            ? `<td style="${P};color:#888;font-size:0.82rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${b.category_name||'—'}</td>`
+            : `<td style="${P};color:#aaa;font-size:0.78rem;overflow:hidden;text-overflow:ellipsis;">${b.isbn}</td>`}
+          <td style="${P};color:${b.available_copies>0?'#111':'#ccc'};">${b.available_copies}</td>
+          ${showCategory ? '' : `<td style="${P};color:#bbb;">${b.total_copies}</td>`}
+          <td style="${P};text-align:right;">
             <button onclick="viewCopies(${b.id},'${b.title.replace(/'/g,"\\'")}')"
               style="padding:0.3rem 0.75rem;background:#fff;color:#333;border:1px solid #d1cfc9;border-radius:4px;font-size:0.8rem;cursor:pointer;font-family:'EB Garamond',Georgia,serif;">
               Copies
@@ -244,7 +240,7 @@ async function searchBooks() {
   const q = document.getElementById('search-input').value.trim();
   if (!q) { clearSearch(); return; }
   _searching = true;
-  buildCategoryCards(); // resets card highlight to All
+  buildCategoryCards(null); // resets card highlight to All
   const results = await api('/books/search?q=' + encodeURIComponent(q));
   // Show as flat table with category column
   if (!results.length) {
@@ -253,40 +249,13 @@ async function searchBooks() {
     return;
   }
   document.getElementById('books-output').innerHTML =
-    `<div style="border:1px solid #e5e3de;border-radius:6px;overflow:hidden;">${searchTable(results)}</div>`;
-}
-
-function searchTable(books) {
-  return `<table style="width:100%;border-collapse:collapse;font-size:0.875rem;">
-    <thead><tr style="border-bottom:1px solid #e5e3de;">
-      ${['Title / Author','Category','Available',''].map(h=>
-        `<th style="text-align:left;padding:0.6rem 0.75rem 0.5rem;font-weight:500;color:#555;font-size:0.72rem;letter-spacing:0.04em;text-transform:uppercase;">${h}</th>`
-      ).join('')}
-    </tr></thead>
-    <tbody>
-      ${books.map(b=>`
-        <tr style="border-bottom:1px solid #f0ede8;">
-          <td style="padding:0.65rem 0.75rem;">
-            <span style="font-weight:500;color:#111;">${b.title}</span><br>
-            <span style="font-size:0.78rem;color:#aaa;">${b.author}</span>
-          </td>
-          <td style="padding:0.65rem 0.75rem;color:#888;font-size:0.82rem;">${b.category_name||'—'}</td>
-          <td style="padding:0.65rem 0.75rem;color:${b.available_copies>0?'#111':'#ccc'};">${b.available_copies}</td>
-          <td style="padding:0.65rem 0.75rem;text-align:right;">
-            <button onclick="viewCopies(${b.id},'${b.title.replace(/'/g,"\\'")}')"
-              style="padding:0.3rem 0.75rem;background:#fff;color:#333;border:1px solid #d1cfc9;border-radius:4px;font-size:0.8rem;cursor:pointer;font-family:'EB Garamond',Georgia,serif;">
-              Copies
-            </button>
-          </td>
-        </tr>`).join('')}
-    </tbody>
-  </table>`;
+    `<div style="border:1px solid #e5e3de;border-radius:6px;overflow:hidden;">${bookTable(results, true)}</div>`;
 }
 
 function clearSearch() {
   document.getElementById('search-input').value = '';
   _searching = false;
-  buildCategoryCards();
+  buildCategoryCards(null);
   renderByCategory(_allBooks);
 }
 
@@ -346,7 +315,7 @@ async function submitAddBook() {
     closeModal('add-book-modal');
     showToast('Book added');
     _allBooks = await api('/books');
-    buildCategoryCards();
+    buildCategoryCards(null);
     renderByCategory(_allBooks);
   } catch(e) { showToast(e.message,'error'); }
 }

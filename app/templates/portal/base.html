@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>{% block title %}Librify Member Portal{% endblock %}</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=EB+Garamond:ital,wght@0,400;0,500;0,600;1,400&family=Playfair+Display:wght@500;600&display=swap" rel="stylesheet" />
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'EB Garamond', Georgia, serif; }
+    h1, h2 { font-family: 'Playfair Display', Georgia, serif; }
+    body { background: #f5f4f0; min-height: 100vh; }
+
+    /* Top nav */
+    nav {
+      background: #fff; border-bottom: 1px solid #e5e3de;
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 0 2rem; height: 56px; position: sticky; top: 0; z-index: 30;
+    }
+    .nav-brand { font-family: 'Playfair Display', Georgia, serif; font-size: 1.2rem; color: #111; text-decoration: none; }
+    .nav-links { display: flex; gap: 0.25rem; }
+    .nav-link {
+      padding: 0.35rem 0.9rem; border-radius: 4px; font-size: 0.875rem;
+      color: #555; text-decoration: none; transition: background 0.12s;
+    }
+    .nav-link:hover { background: #f5f4f0; color: #111; }
+    .nav-link.active { background: #111; color: #fff; }
+    .nav-user { font-size: 0.82rem; color: #888; display: flex; align-items: center; gap: 0.75rem; }
+    .nav-user button {
+      padding: 0.3rem 0.75rem; background: none; border: 1px solid #d1cfc9;
+      border-radius: 4px; font-size: 0.8rem; color: #888; cursor: pointer;
+      font-family: 'EB Garamond', Georgia, serif;
+    }
+    .nav-user button:hover { border-color: #111; color: #111; }
+
+    /* Page content */
+    main { max-width: 900px; margin: 0 auto; padding: 2.5rem 1.5rem; }
+
+    /* Utility */
+    .card { background: #fff; border: 1px solid #e5e3de; border-radius: 6px; }
+    .toast { position: fixed; bottom: 1.5rem; right: 1.5rem; z-index: 50; padding: 0.625rem 1rem; border-radius: 4px; font-size: 0.875rem; color: #fff; box-shadow: 0 4px 12px rgba(0,0,0,0.15); transition: opacity 0.3s; }
+    .toast.hidden { opacity: 0; pointer-events: none; }
+    .toast-success { background: #111; }
+    .toast-error { background: #7f1d1d; }
+    .modal-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.4); z-index: 40; display: flex; align-items: center; justify-content: center; padding: 1rem; }
+    .modal-overlay.hidden { display: none; }
+  </style>
+</head>
+<body>
+
+<nav>
+  <a href="/portal/home" class="nav-brand">📚 Librify</a>
+  <div class="nav-links">
+    <a href="/portal/home"      class="nav-link {% if request.path == '/portal/home' %}active{% endif %}">Home</a>
+    <a href="/portal/catalogue" class="nav-link {% if request.path == '/portal/catalogue' %}active{% endif %}">Catalogue</a>
+    <a href="/portal/history"   class="nav-link {% if request.path == '/portal/history' %}active{% endif %}">History</a>
+  </div>
+  <div class="nav-user">
+    <span id="nav-name">—</span>
+    <button onclick="logout()">Sign out</button>
+  </div>
+</nav>
+
+<main>{% block content %}{% endblock %}</main>
+
+<div id="toast" class="toast hidden"></div>
+
+<script>
+async function papi(path, opts={}) {
+  const res = await fetch('/portal' + path, { headers: { 'Content-Type': 'application/json' }, ...opts });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || 'Request failed');
+  return data;
+}
+
+function showToast(msg, type='success') {
+  const t = document.getElementById('toast');
+  t.textContent = msg; t.className = 'toast toast-' + type;
+  setTimeout(() => t.classList.add('hidden'), 3500);
+}
+
+async function logout() {
+  await fetch('/portal/auth/logout', { method: 'POST' });
+  window.location = '/portal/login';
+}
+
+async function loadNavName() {
+  try {
+    const p = await papi('/api/profile');
+    document.getElementById('nav-name').textContent = p.first_name + ' ' + p.last_name + ' · ' + p.member_code;
+  } catch {}
+}
+
+loadNavName();
+</script>
+{% block scripts %}{% endblock %}
+</body>
+</html>

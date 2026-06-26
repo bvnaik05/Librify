@@ -1,0 +1,117 @@
+{% extends "portal/base.html" %}
+{% block title %}My Library · Librify{% endblock %}
+
+{% block content %}
+<div style="margin-bottom:2rem;">
+  <h1 id="greeting" style="font-size:1.75rem;color:#111;">Welcome back</h1>
+  <p style="font-size:0.875rem;color:#888;margin-top:0.2rem;" id="membership-status">—</p>
+</div>
+
+<!-- Summary cards -->
+<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:1px;background:#e5e3de;border:1px solid #e5e3de;border-radius:6px;overflow:hidden;margin-bottom:2rem;">
+  <div style="background:#fff;padding:1.25rem 1.5rem;">
+    <p style="font-size:0.7rem;color:#888;letter-spacing:0.06em;text-transform:uppercase;margin-bottom:0.4rem;">Book on Loan</p>
+    <p id="s-issued" style="font-size:2rem;color:#111;">—</p>
+  </div>
+  <div style="background:#fff;padding:1.25rem 1.5rem;">
+    <p style="font-size:0.7rem;color:#888;letter-spacing:0.06em;text-transform:uppercase;margin-bottom:0.4rem;">Overdue Fine</p>
+    <p id="s-fines" style="font-size:2rem;color:#111;">—</p>
+  </div>
+  <div style="background:#fff;padding:1.25rem 1.5rem;">
+    <p style="font-size:0.7rem;color:#888;letter-spacing:0.06em;text-transform:uppercase;margin-bottom:0.4rem;">Membership Expires</p>
+    <p id="s-expiry" style="font-size:1.4rem;color:#111;">—</p>
+  </div>
+</div>
+
+<!-- Current Issue -->
+<div style="margin-bottom:0.6rem;display:flex;align-items:baseline;justify-content:space-between;">
+  <h2 style="font-size:1.1rem;color:#111;">Currently Borrowed</h2>
+</div>
+<div class="card" style="margin-bottom:2rem;">
+  <div id="current-issue" style="padding:1.25rem;font-size:0.875rem;color:#888;">Loading…</div>
+</div>
+
+<!-- Waitlist -->
+<div style="margin-bottom:0.6rem;">
+  <h2 style="font-size:1.1rem;color:#111;">My Waitlist</h2>
+</div>
+<div class="card">
+  <div id="waitlist" style="padding:1.25rem;font-size:0.875rem;color:#888;">Loading…</div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const TH = t => `<th style="text-align:left;padding:0 0 0.5rem;font-weight:500;color:#555;font-size:0.72rem;letter-spacing:0.04em;text-transform:uppercase;">${t}</th>`;
+
+async function loadHome() {
+  const [profile, issues, fines, waitlist] = await Promise.all([
+    papi('/api/profile'),
+    papi('/api/my-issues'),
+    papi('/api/my-fines'),
+    papi('/api/my-waitlist')
+  ]);
+
+  // Greeting
+  document.getElementById('greeting').textContent = 'Welcome back, ' + profile.first_name;
+  const expiry = new Date(profile.membership_expiry);
+  const today = new Date();
+  const daysLeft = Math.ceil((expiry - today) / 86400000);
+  const expiryStr = profile.membership_expiry;
+  document.getElementById('membership-status').textContent =
+    profile.status + ' member · ' + (daysLeft > 0 ? daysLeft + ' days remaining' : 'Expired');
+  document.getElementById('s-expiry').textContent = expiryStr;
+
+  // Stats
+  document.getElementById('s-issued').textContent = issues.length;
+  const unpaid = fines.filter(f=>f.status==='Overdue'||f.status==='Unpaid').reduce((s,f)=>s+f.amount,0);
+  document.getElementById('s-fines').textContent = unpaid > 0 ? 'Rs ' + unpaid.toFixed(0) : '—';
+
+  // Current issue
+  if (!issues.length) {
+    document.getElementById('current-issue').innerHTML =
+      '<p style="text-align:center;color:#aaa;padding:1.5rem 0;">No books currently borrowed. <a href="/portal/catalogue" style="color:#555;">Browse catalogue →</a></p>';
+  } else {
+    const i = issues[0];
+    const overdue = i.is_overdue;
+    document.getElementById('current-issue').innerHTML = `
+      <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:1rem;">
+        <div>
+          <p style="font-size:1.05rem;font-weight:500;color:#111;margin-bottom:0.2rem;">${i.title}</p>
+          <p style="font-size:0.85rem;color:#888;">${i.author}</p>
+          <p style="font-size:0.82rem;margin-top:0.75rem;color:${overdue?'#b91c1c':'#555'};">
+            ${overdue
+              ? `<strong>Overdue by ${i.days_overdue} day${i.days_overdue!==1?'s':''}.</strong> Return immediately — fine accruing.`
+              : `Due <strong>${i.due_date}</strong>`}
+          </p>
+        </div>
+        <div style="text-align:right;flex-shrink:0;">
+          <p style="font-size:0.75rem;color:#aaa;">Issued</p>
+          <p style="font-size:0.875rem;color:#555;">${i.issue_date}</p>
+        </div>
+      </div>`;
+  }
+
+  // Waitlist
+  if (!waitlist.length) {
+    document.getElementById('waitlist').innerHTML = '<p style="text-align:center;color:#aaa;padding:1rem 0;">You are not on any waitlist.</p>';
+  } else {
+    document.getElementById('waitlist').innerHTML = `
+      <table style="width:100%;border-collapse:collapse;font-size:0.875rem;">
+        <thead><tr style="border-bottom:1px solid #e5e3de;">${['Book','Author','Requested','Available','Status'].map(TH).join('')}</tr></thead>
+        <tbody>${waitlist.map(w=>`
+          <tr style="border-bottom:1px solid #f0ede8;">
+            <td style="padding:0.6rem 0;color:#111;">${w.title}</td>
+            <td style="padding:0.6rem 0;color:#888;">${w.author}</td>
+            <td style="padding:0.6rem 0;color:#aaa;font-size:0.82rem;">${w.requested_date}</td>
+            <td style="padding:0.6rem 0;color:${w.available_copies>0?'#111':'#bbb'};">${w.available_copies}</td>
+            <td style="padding:0.6rem 0;color:#888;font-size:0.82rem;">${w.status}</td>
+          </tr>`).join('')}
+        </tbody>
+      </table>`;
+  }
+}
+
+loadHome();
+</script>
+{% endblock %}
