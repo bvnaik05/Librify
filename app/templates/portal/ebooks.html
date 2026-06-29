@@ -316,7 +316,7 @@ function appendCard(b, g) {
       <div class="book-cat">${esc(cat)}</div>
       ${avail}
     </div>
-    <div class="book-actions">
+    <div class="book-actions" id="actions-${b.id}">
       <a class="btn-read" href="#" onclick="openModal(event,${b.id},'${esc(b.title)}','${esc(b.author)}',${g.gutenberg_id})">Read Free</a>
     </div>`;
   grid.appendChild(div);
@@ -363,6 +363,15 @@ const _infoCache = {};
 
 async function openModal(e, bookId, title, author, gutenbergId) {
   if (e) e.preventDefault();
+
+  // If a bookmark exists, go straight to the reader at that page
+  try {
+    const bm = JSON.parse(localStorage.getItem(`librify_bm_${bookId}`));
+    if (bm && bm.page >= 0) {
+      window.location.href = `/portal/reader/${bookId}?gid=${gutenbergId}`;
+      return;
+    }
+  } catch(e) {}
   const modal = document.getElementById('book-modal');
 
   // Populate static fields immediately
