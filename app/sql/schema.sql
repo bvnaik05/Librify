@@ -148,6 +148,15 @@ INSERT INTO library_settings (key, value, description) VALUES
     ('damage_fine_fair', '50', 'Fine in rupees when book is returned in Fair condition (was Good)'),
     ('damage_fine_poor', '150', 'Fine in rupees when book is returned in Poor condition');
 
+-- Cache of fetched + cleaned Gutenberg book HTML (avoids re-fetching on every open)
+CREATE TABLE IF NOT EXISTS book_content_cache (
+    book_id      INTEGER PRIMARY KEY REFERENCES books(id),
+    gutenberg_id INTEGER NOT NULL,
+    html         TEXT NOT NULL,
+    chapters     TEXT NOT NULL,
+    cached_at    DATETIME DEFAULT CURRENT_TIMESTAMP
+);
+
 -- Audit trail for all significant actions
 CREATE TABLE audit_log (
     id INTEGER PRIMARY KEY AUTOINCREMENT,

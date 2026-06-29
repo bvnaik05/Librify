@@ -68,11 +68,96 @@ def reader(book_id):
     gid = request.args.get('gid', '')
     return render_template('portal/reader.html', book=dict(book), gid=gid)
 
-@portal_bp.route('/api/gutenberg-content/<int:book_id>')
-def gutenberg_content(book_id):
-    """Return cleaned book HTML + chapter list as JSON."""
+@portal_bp.route('/api/book-info/<int:book_id>')
+@api_member_required
+def api_book_info(book_id):
+    """Return description + author bio for a book. Cached after first fetch."""
     import ssl
     db = get_db()
+
+    # Serve from cache
+    cached = db.execute(
+        'SELECT description, author_bio FROM book_meta_cache WHERE book_id=?', (book_id,)
+    ).fetchone()
+    if cached:
+        return jsonify({'description': cached['description'], 'author_bio': cached['author_bio']})
+
+    book = db.execute('SELECT title, author, isbn FROM books WHERE id=?', (book_id,)).fetchone()
+    if not book:
+        return jsonify({'error': 'not found'}), 404
+
+    ctx  = ssl.create_default_context()
+    HDRS = {'User-Agent': 'Mozilla/5.0 (compatible; Librify/1.0)'}
+
+    description = None
+    author_bio  = None
+
+    # Try Google Books API (free, no key needed for basic queries)
+    try:
+        q = urllib.request.quote(f'intitle:{book["title"]} inauthor:{book["author"]}')
+        url = f'https://www.googleapis.com/books/v1/volumes?q={q}&maxResults=1&langRestrict=en'
+        req = urllib.request.Request(url, headers=HDRS)
+        with urllib.request.urlopen(req, timeout=8, context=ctx) as r:
+            data = _json.loads(r.read())
+        items = data.get('items', [])
+        if items:
+            info = items[0].get('volumeInfo', {})
+            raw_desc = info.get('description', '')
+            if raw_desc:
+                # Strip HTML tags Google sometimes includes
+                raw_desc = _re.sub(r'<[^>]+>', '', raw_desc).strip()
+                # Trim to ~400 chars at a sentence boundary to avoid spoilers
+                if len(raw_desc) > 420:
+                    cut = raw_desc[:420].rfind('.')
+                    raw_desc = raw_desc[:cut + 1] if cut > 200 else raw_desc[:420] + '…'
+                description = raw_desc
+    except Exception:
+        pass
+
+    # Author bio: first sentence from Open Library author search
+    try:
+        author_q = urllib.request.quote(book['author'])
+        url = f'https://openlibrary.org/search/authors.json?q={author_q}&limit=1'
+        req = urllib.request.Request(url, headers=HDRS)
+        with urllib.request.urlopen(req, timeout=6, context=ctx) as r:
+            data = _json.loads(r.read())
+        docs = data.get('docs', [])
+        if docs:
+            doc = docs[0]
+            birth = doc.get('birth_date', '')
+            death = doc.get('death_date', '')
+            top_work = doc.get('top_work', '')
+            dates = f' ({birth}–{death})' if birth else ''
+            known_for = f', best known for <em>{top_work}</em>' if top_work else ''
+            author_bio = f'{book["author"]}{dates} was a celebrated author{known_for}.'
+    except Exception:
+        pass
+
+    # Persist
+    db.execute(
+        'INSERT OR REPLACE INTO book_meta_cache (book_id, description, author_bio) VALUES (?,?,?)',
+        (book_id, description, author_bio)
+    )
+    db.commit()
+
+    return jsonify({'description': description, 'author_bio': author_bio})
+
+
+@portal_bp.route('/api/gutenberg-content/<int:book_id>')
+def gutenberg_content(book_id):
+    """Return cleaned book HTML + chapter list as JSON. Caches result in DB after first fetch."""
+    import ssl
+    db = get_db()
+
+    # ── Serve from cache if available ───────────────────────────────
+    cached = db.execute(
+        'SELECT html, chapters FROM book_content_cache WHERE book_id=?', (book_id,)
+    ).fetchone()
+    if cached:
+        return Response(
+            f'{{"html":{_json.dumps(cached["html"])},"chapters":{cached["chapters"]}}}',
+            content_type='application/json'
+        )
     book = db.execute('SELECT title, author FROM books WHERE id=?', (book_id,)).fetchone()
     if not book:
         return jsonify({'error': 'not found'}), 404
@@ -176,7 +261,23 @@ def gutenberg_content(book_id):
     content = _re.sub(r'<(h[123])([^>]*)>(.*?)</h[123]>', tag_heading, content,
                       flags=_re.IGNORECASE | _re.DOTALL)
 
-    return jsonify({'html': content, 'chapters': chapters})
+    chapters_json = _json.dumps(chapters)
+
+    # ── Persist to cache ─────────────────────────────────────────────
+    try:
+        gid_int = int(gid) if gid else None
+        db.execute(
+            'INSERT OR REPLACE INTO book_content_cache (book_id, gutenberg_id, html, chapters) VALUES (?,?,?,?)',
+            (book_id, gid_int, content, chapters_json)
+        )
+        db.commit()
+    except Exception:
+        pass
+
+    return Response(
+        f'{{"html":{_json.dumps(content)},"chapters":{chapters_json}}}',
+        content_type='application/json'
+    )
 
 
 # ── Auth API ──────────────────────────────────────────────────────

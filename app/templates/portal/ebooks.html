@@ -103,6 +103,58 @@
   .btn-read:hover { background: #dcfce7; }
 
   .empty-state { text-align: center; padding: 4rem 0; color: #aaa; }
+
+  /* ── Book intro modal ── */
+  .bmodal-inner {
+    background: #fff; border-radius: 10px;
+    width: 100%; max-width: 620px;
+    display: flex; overflow: hidden;
+    box-shadow: 0 20px 60px rgba(0,0,0,0.25);
+    max-height: 90vh;
+  }
+  .bmodal-cover {
+    width: 190px; flex-shrink: 0;
+    background-size: cover; background-position: center top;
+    background-color: #2d4a3e; /* gradient fallback colour */
+  }
+  .bmodal-body {
+    flex: 1; padding: 2rem 1.75rem; overflow-y: auto;
+    display: flex; flex-direction: column; gap: 0.6rem;
+    position: relative;
+  }
+  .bmodal-close {
+    position: absolute; top: 1rem; right: 1rem;
+    background: none; border: none; font-size: 1rem;
+    color: #bbb; cursor: pointer; line-height: 1;
+    padding: 0.2rem 0.4rem; border-radius: 3px;
+  }
+  .bmodal-close:hover { color: #111; background: #f5f4f0; }
+  .bmodal-title {
+    font-family: 'Playfair Display', Georgia, serif;
+    font-size: 1.25rem; font-weight: 600; color: #111;
+    line-height: 1.3; padding-right: 1.5rem;
+  }
+  .bmodal-author { font-size: 0.85rem; color: #888; }
+  .bmodal-hr { border: none; border-top: 1px solid #f0ede8; margin: 0.4rem 0; }
+  .bmodal-desc {
+    font-size: 0.92rem; color: #333; line-height: 1.75;
+    font-family: Georgia, serif; flex: 1;
+  }
+  .bmodal-loading { color: #ccc; font-size: 0.85rem; }
+  .bmodal-author-bio {
+    font-size: 0.8rem; color: #999; line-height: 1.6;
+    font-style: italic; border-top: 1px solid #f5f4f0;
+    padding-top: 0.6rem; margin-top: 0.2rem;
+  }
+  .bmodal-author-bio em { font-style: normal; color: #777; }
+  .bmodal-cta {
+    display: block; width: 100%; text-align: center;
+    margin-top: 0.5rem; padding: 0.6rem;
+    background: #111; color: #fff; border-radius: 5px;
+    font-family: 'EB Garamond', Georgia, serif; font-size: 0.95rem;
+    text-decoration: none; transition: background .12s;
+  }
+  .bmodal-cta:hover { background: #333; }
 </style>
 
 <div class="ebooks-header">
@@ -118,6 +170,24 @@
 
 <div id="cat-pills"></div>
 <div id="book-grid"></div>
+
+<!-- Book intro modal -->
+<div id="book-modal" class="modal-overlay hidden" onclick="if(event.target===this)closeModal()">
+  <div class="bmodal-inner">
+    <div class="bmodal-cover" id="modal-cover"></div>
+    <div class="bmodal-body">
+      <button class="bmodal-close" onclick="closeModal()">✕</button>
+      <div class="bmodal-title" id="modal-title"></div>
+      <div class="bmodal-author" id="modal-author"></div>
+      <hr class="bmodal-hr" />
+      <div class="bmodal-desc" id="modal-desc">
+        <div class="bmodal-loading">Loading…</div>
+      </div>
+      <div class="bmodal-author-bio" id="modal-author-bio"></div>
+      <a class="bmodal-cta" id="modal-cta" href="#">Read Free →</a>
+    </div>
+  </div>
+</div>
 {% endblock %}
 
 {% block scripts %}
@@ -223,42 +293,55 @@ function appendCard(b, g) {
   grid.querySelector('.empty-state')?.remove();
   if (document.getElementById(`card-${b.id}`)) return;
 
-  const cat = b.category_name || 'Uncategorised';
+  const cat   = b.category_name || 'Uncategorised';
   const avail = b.available_copies > 0
-    ? `<span class="avail-chip avail-yes">● ${b.available_copies} physical copy available</span>`
+    ? `<span class="avail-chip avail-yes">● ${b.available_copies} physical ${b.available_copies === 1 ? 'copy' : 'copies'} available</span>`
     : `<span class="avail-chip avail-no">○ No physical copies</span>`;
 
-  // Cover: real image from Open Library by ISBN, fallback to gradient
-  const gradStyle = coverStyle(cat);
-  const coverHtml = b.isbn
-    ? `<div class="book-cover-gradient" style="${gradStyle}"></div>
-       <div class="book-cover-spine"></div>
-       <img src="https://covers.openlibrary.org/b/isbn/${encodeURIComponent(b.isbn)}-L.jpg"
-            alt=""
-            onerror="this.style.display='none'"
-            onload="this.previousElementSibling.previousElementSibling.style.display='none';this.nextElementSibling.style.display='none';" />
-       <div class="book-cover-title">${esc(b.title)}</div>`
-    : `<div class="book-cover-gradient" style="${gradStyle}"></div>
-       <div class="book-cover-spine"></div>
-       <div class="book-cover-title">${esc(b.title)}</div>`;
+  // Gutenberg hosts reliable covers at a known URL; naturalWidth check detects placeholder
+  const coverSrc = `https://www.gutenberg.org/cache/epub/${g.gutenberg_id}/pg${g.gutenberg_id}.cover.medium.jpg`;
 
   const div = document.createElement('div');
   div.className = 'book-card';
   div.id = `card-${b.id}`;
+  div.style.cursor = 'pointer';
+  div.onclick = (e) => { if (!e.target.closest('a')) openModal(e, b.id, b.title, b.author, g.gutenberg_id); };
   div.innerHTML = `
     <div class="book-cover">
-      ${coverHtml}
-      <span class="gutenberg-badge">Free to Read</span>
+      <div class="book-cover-inner">
+        <div class="book-cover-gradient" id="grad-${b.id}" style="${coverStyle(cat)}"></div>
+        <div class="book-cover-spine"></div>
+        <img class="book-cover-img" id="img-${b.id}" src="${coverSrc}" alt=""
+             onload="coverLoaded(${b.id})" onerror="coverFailed(${b.id})" />
+        <div class="book-cover-title" id="ctitle-${b.id}">${esc(b.title)}</div>
+        <span class="gutenberg-badge">Free to Read</span>
+      </div>
     </div>
     <div class="book-body">
+      <div class="book-title-text">${esc(b.title)}</div>
       <div class="book-author">${esc(b.author)}</div>
       <div class="book-cat">${esc(cat)}</div>
       ${avail}
     </div>
     <div class="book-actions">
-      <a class="btn-read" href="/portal/reader/${b.id}?gid=${g.gutenberg_id}">Read Free</a>
+      <a class="btn-read" href="#" onclick="openModal(event,${b.id},'${esc(b.title)}','${esc(b.author)}',${g.gutenberg_id})">Read Free</a>
     </div>`;
   grid.appendChild(div);
+}
+
+function coverLoaded(id) {
+  const img = document.getElementById(`img-${id}`);
+  if (img && img.naturalWidth > 10) {
+    img.classList.add('loaded');
+    document.getElementById(`grad-${id}`)?.classList.add('hidden');
+    document.getElementById(`ctitle-${id}`)?.classList.add('hidden');
+  } else {
+    coverFailed(id);
+  }
+}
+function coverFailed(id) {
+  const img = document.getElementById(`img-${id}`);
+  if (img) img.style.display = 'none';
 }
 
 function esc(s) {
@@ -281,6 +364,62 @@ function clearSearch() {
 }
 
 document.getElementById('search-q').addEventListener('keydown', e => { if (e.key === 'Enter') doSearch(); });
+
+// ── Book intro modal ─────────────────────────────────────────────
+const _infoCache = {};
+
+async function openModal(e, bookId, title, author, gutenbergId) {
+  if (e) e.preventDefault();
+  const modal = document.getElementById('book-modal');
+
+  // Populate static fields immediately
+  document.getElementById('modal-title').textContent  = title;
+  document.getElementById('modal-author').textContent = author;
+  document.getElementById('modal-cta').href = `/portal/reader/${bookId}?gid=${gutenbergId}`;
+  document.getElementById('modal-desc').innerHTML     = '<div class="bmodal-loading">Loading…</div>';
+  document.getElementById('modal-author-bio').innerHTML = '';
+
+  // Cover
+  const coverSrc = `https://www.gutenberg.org/cache/epub/${gutenbergId}/pg${gutenbergId}.cover.medium.jpg`;
+  const coverDiv = document.getElementById('modal-cover');
+  const testImg  = new Image();
+  testImg.onload  = () => {
+    if (testImg.naturalWidth > 10) coverDiv.style.backgroundImage = `url('${coverSrc}')`;
+    else coverDiv.style.backgroundImage = '';
+  };
+  testImg.onerror = () => { coverDiv.style.backgroundImage = ''; };
+  testImg.src = coverSrc;
+
+  modal.classList.remove('hidden');
+  document.body.style.overflow = 'hidden';
+
+  // Fetch info (cached)
+  if (_infoCache[bookId]) {
+    fillModal(_infoCache[bookId]);
+    return;
+  }
+  try {
+    const info = await papi(`/api/book-info/${bookId}`);
+    _infoCache[bookId] = info;
+    fillModal(info);
+  } catch(e) {
+    document.getElementById('modal-desc').textContent = 'No description available.';
+  }
+}
+
+function fillModal(info) {
+  document.getElementById('modal-desc').textContent =
+    info.description || 'No description available for this book.';
+  if (info.author_bio) {
+    document.getElementById('modal-author-bio').innerHTML = info.author_bio;
+  }
+}
+
+function closeModal() {
+  document.getElementById('book-modal').classList.add('hidden');
+  document.body.style.overflow = '';
+}
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closeModal(); });
 
 init();
 </script>
