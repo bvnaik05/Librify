@@ -54,15 +54,14 @@ def get_categories():
 
 @api_bp.route('/session')
 def get_session():
-    if 'user_id' in session:
-        return jsonify({
-            'logged_in': True,
-            'user_id': session['user_id'],
-            'username': session.get('username'),
-            'role': session.get('role'),
-            'full_name': session.get('full_name')
-        })
-    return jsonify({'logged_in': False})
+    # Auth bypassed — always report a dummy admin session
+    return jsonify({
+        'logged_in': True,
+        'user_id': 0,
+        'username': 'admin',
+        'role': 'admin',
+        'full_name': 'Admin'
+    })
 
 
 # ── Stats / Overdue ─────────────────────────────────────────────

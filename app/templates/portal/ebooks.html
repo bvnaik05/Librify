@@ -1,0 +1,270 @@
+{% extends "portal/base.html" %}
+{% block title %}Read Online · Librify{% endblock %}
+
+{% block content %}
+<style>
+  .ebooks-header { margin-bottom: 1.75rem; }
+  .ebooks-header h1 { font-size: 1.75rem; color: #111; }
+  .ebooks-header p  { font-size: 0.875rem; color: #888; margin-top: 0.2rem; }
+
+  .ebooks-toolbar { display: flex; gap: 0.5rem; margin-bottom: 1.25rem; flex-wrap: wrap; }
+  .ebooks-toolbar input {
+    flex: 1; min-width: 180px; padding: 0.5rem 0.75rem;
+    border: 1px solid #d1cfc9; border-radius: 4px; font-size: 0.95rem;
+    font-family: 'EB Garamond', Georgia, serif; background: #fafaf8; outline: none;
+  }
+  .ebooks-toolbar button {
+    padding: 0.5rem 1rem; border-radius: 4px; font-size: 0.875rem;
+    cursor: pointer; font-family: 'EB Garamond', Georgia, serif; border: none;
+  }
+  .btn-dark  { background: #111; color: #fff; }
+  .btn-light { background: #fff; color: #555; border: 1px solid #d1cfc9 !important; }
+
+  #cat-pills { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-bottom: 1.5rem; }
+
+  #book-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+    gap: 1.25rem;
+  }
+
+  .book-card {
+    background: #fff; border: 1px solid #e5e3de; border-radius: 8px;
+    overflow: hidden; display: flex; flex-direction: column;
+    transition: box-shadow 0.15s;
+  }
+  .book-card:hover { box-shadow: 0 4px 18px rgba(0,0,0,0.10); }
+
+  .book-cover {
+    height: 200px; position: relative; overflow: hidden;
+    display: flex; align-items: flex-end;
+  }
+  /* Real cover image */
+  .book-cover img {
+    position: absolute; inset: 0; width: 100%; height: 100%;
+    object-fit: cover; display: block;
+  }
+  /* Gradient fallback — hidden when image loads */
+  .book-cover-gradient {
+    position: absolute; inset: 0;
+  }
+  .book-cover-spine {
+    position: absolute; left: 0; top: 0; bottom: 0; width: 10px;
+    background: rgba(0,0,0,0.18); z-index: 1;
+  }
+  /* Title overlay — visible only when no real cover */
+  .book-cover-title {
+    position: relative; z-index: 2;
+    padding: 0.75rem;
+    font-family: 'Playfair Display', Georgia, serif;
+    font-size: 0.85rem; font-weight: 600; color: #fff;
+    text-shadow: 0 1px 4px rgba(0,0,0,0.6);
+    line-height: 1.3;
+  }
+
+  .gutenberg-badge {
+    position: absolute; top: 0.5rem; right: 0.5rem; z-index: 3;
+    background: rgba(255,255,255,0.92); color: #1a6b3c;
+    font-size: 0.68rem; padding: 0.2rem 0.45rem; border-radius: 20px;
+    font-weight: 600; letter-spacing: 0.03em;
+  }
+
+  .book-body { padding: 0.75rem; flex: 1; display: flex; flex-direction: column; gap: 0.35rem; }
+  .book-author { font-size: 0.78rem; color: #888; }
+  .book-cat    { font-size: 0.72rem; color: #aaa; text-transform: uppercase; letter-spacing: 0.04em; }
+  .avail-chip  {
+    display: inline-block; font-size: 0.7rem; padding: 0.15rem 0.5rem;
+    border-radius: 20px; margin-top: auto;
+  }
+  .avail-yes { background: #f0faf4; color: #1a6b3c; }
+  .avail-no  { background: #faf0f0; color: #9b1c1c; }
+
+  .book-actions { padding: 0.65rem 0.75rem 0.75rem; }
+  .btn-read {
+    display: block; width: 100%; text-align: center;
+    padding: 0.45rem 0.5rem; border-radius: 4px;
+    font-size: 0.82rem; cursor: pointer;
+    font-family: 'EB Garamond', Georgia, serif; text-decoration: none;
+    background: #f0faf4; color: #1a6b3c; border: 1px solid #a7f3c8;
+  }
+  .btn-read:hover { background: #dcfce7; }
+
+  .empty-state { text-align: center; padding: 4rem 0; color: #aaa; }
+</style>
+
+<div class="ebooks-header">
+  <h1>Read Online</h1>
+  <p>Browse our collection and read books free via Project Gutenberg — all within Librify</p>
+</div>
+
+<div class="ebooks-toolbar">
+  <input id="search-q" type="text" placeholder="Search title or author…" />
+  <button class="btn-dark" onclick="doSearch()">Search</button>
+  <button class="btn-light" onclick="clearSearch()">Clear</button>
+</div>
+
+<div id="cat-pills"></div>
+<div id="book-grid"></div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+let _books = [], _cats = [], _activeCat = null;
+const _gCache = {};
+
+const PALETTES = [
+  ['#2d4a3e','#3d6b5a'], ['#3b2a4a','#5a3d7a'], ['#4a2d2a','#7a4a3d'],
+  ['#2a3d4a','#3d6b7a'], ['#4a3d2a','#7a6b3d'], ['#2a4a3d','#3d7a6b'],
+  ['#3d2a4a','#6b3d7a'], ['#4a2a3d','#7a3d6b'], ['#2a4a2a','#3d7a3d'],
+];
+const _catColor = {};
+
+function coverStyle(catName) {
+  if (!_catColor[catName]) {
+    const idx = Object.keys(_catColor).length % PALETTES.length;
+    _catColor[catName] = PALETTES[idx];
+  }
+  const [c1, c2] = _catColor[catName];
+  return `background: linear-gradient(135deg, ${c1} 0%, ${c2} 100%);`;
+}
+
+async function init() {
+  [_books, _cats] = await Promise.all([ papi('/api/catalogue'), papi('/api/categories') ]);
+  buildPills(null);
+  populateGrid(_books);
+}
+
+function buildPills(activeCatId) {
+  // Pills show counts of Gutenberg-found books only
+  const found = _books.filter(b => _gCache[b.id]?.found);
+  let html = pill(null, 'All', found.length, activeCatId === null);
+  _cats.forEach(c => {
+    const n = found.filter(b => b.category_name === c.name).length;
+    if (n > 0) html += pill(c.id, c.name, n, activeCatId === c.id);
+  });
+  document.getElementById('cat-pills').innerHTML = html;
+}
+
+function pill(id, name, count, active) {
+  const bg = active ? '#111' : '#fff', color = active ? '#fff' : '#555', border = active ? '#111' : '#d1cfc9';
+  return `<button onclick="filterCat(${id})"
+    style="padding:0.3rem 0.85rem;border-radius:20px;font-size:0.82rem;cursor:pointer;
+           font-family:'EB Garamond',Georgia,serif;border:1px solid ${border};background:${bg};color:${color};">
+    ${name} <span style="opacity:0.6;">${count}</span>
+  </button>`;
+}
+
+function filterCat(catId) {
+  _activeCat = catId;
+  document.getElementById('search-q').value = '';
+  buildPills(catId);
+  const subset = catId === null ? _books : _books.filter(b => {
+    const c = _cats.find(x => x.id === catId);
+    return c && b.category_name === c.name;
+  });
+  // Only show already-confirmed Gutenberg books for this category
+  const grid = document.getElementById('book-grid');
+  grid.innerHTML = '';
+  subset.filter(b => _gCache[b.id]?.found).forEach(b => appendCard(b, _gCache[b.id]));
+  if (!grid.children.length) grid.innerHTML = '<div class="empty-state">No books available online in this category.</div>';
+}
+
+// Render a list of books — check cache first, fire lookup for unchecked ones
+function populateGrid(books) {
+  const grid = document.getElementById('book-grid');
+  grid.innerHTML = '';
+  books.forEach(b => {
+    if (_gCache[b.id]?.found) {
+      appendCard(b, _gCache[b.id]);
+    } else if (_gCache[b.id] === undefined) {
+      lookupAndAppend(b);
+    }
+    // if _gCache[b.id].found === false, skip silently
+  });
+}
+
+async function lookupAndAppend(b) {
+  try {
+    const g = await papi(`/api/gutenberg-lookup?title=${encodeURIComponent(b.title)}&author=${encodeURIComponent(b.author)}`);
+    _gCache[b.id] = g;
+    if (g.found) {
+      appendCard(b, g);
+      buildPills(_activeCat); // refresh counts
+    }
+  } catch(e) {
+    _gCache[b.id] = { found: false };
+  }
+}
+
+function appendCard(b, g) {
+  const grid = document.getElementById('book-grid');
+  const empty = grid.querySelector('.empty-state');
+  if (empty) empty.remove();
+  if (document.getElementById(`card-${b.id}`)) return;
+
+  const cat = b.category_name || 'Uncategorised';
+  const avail = b.available_copies > 0
+    ? `<span class="avail-chip avail-yes">● ${b.available_copies} physical copy available</span>`
+    : `<span class="avail-chip avail-no">○ No physical copies</span>`;
+
+  // Cover: real image from Open Library by ISBN, fallback to gradient
+  const gradStyle = coverStyle(cat);
+  const coverHtml = b.isbn
+    ? `<div class="book-cover-gradient" style="${gradStyle}"></div>
+       <div class="book-cover-spine"></div>
+       <img src="https://covers.openlibrary.org/b/isbn/${encodeURIComponent(b.isbn)}-L.jpg"
+            alt=""
+            onerror="this.style.display='none'"
+            onload="this.previousElementSibling.previousElementSibling.style.display='none';this.nextElementSibling.style.display='none';" />
+       <div class="book-cover-title">${esc(b.title)}</div>`
+    : `<div class="book-cover-gradient" style="${gradStyle}"></div>
+       <div class="book-cover-spine"></div>
+       <div class="book-cover-title">${esc(b.title)}</div>`;
+
+  const div = document.createElement('div');
+  div.className = 'book-card';
+  div.id = `card-${b.id}`;
+  div.innerHTML = `
+    <div class="book-cover">
+      ${coverHtml}
+      <span class="gutenberg-badge">Free to Read</span>
+    </div>
+    <div class="book-body">
+      <div class="book-author">${esc(b.author)}</div>
+      <div class="book-cat">${esc(cat)}</div>
+      ${avail}
+    </div>
+    <div class="book-actions">
+      <a class="btn-read" href="/portal/reader/${b.id}?gid=${g.gutenberg_id}">Read Free</a>
+    </div>`;
+  grid.appendChild(div);
+}
+
+function esc(s) {
+  return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+}
+
+async function doSearch() {
+  const q = document.getElementById('search-q').value.trim();
+  if (!q) { clearSearch(); return; }
+  const results = await papi('/api/catalogue?q=' + encodeURIComponent(q));
+  const grid = document.getElementById('book-grid');
+  grid.innerHTML = '';
+  results.filter(b => _gCache[b.id]?.found).forEach(b => appendCard(b, _gCache[b.id]));
+  if (!grid.children.length) grid.innerHTML = '<div class="empty-state">No online books match your search.</div>';
+}
+
+function clearSearch() {
+  document.getElementById('search-q').value = '';
+  _activeCat = null;
+  buildPills(null);
+  const grid = document.getElementById('book-grid');
+  grid.innerHTML = '';
+  _books.filter(b => _gCache[b.id]?.found).forEach(b => appendCard(b, _gCache[b.id]));
+}
+
+document.getElementById('search-q').addEventListener('keydown', e => { if (e.key === 'Enter') doSearch(); });
+
+init();
+</script>
+{% endblock %}

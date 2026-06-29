@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Librify</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=EB+Garamond:wght@400;500&family=Playfair+Display:wght@500;600&display=swap" rel="stylesheet" />
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: 'EB Garamond', Georgia, serif;
+      background: #f5f4f0;
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 1rem;
+    }
+    .card {
+      background: #fff;
+      border: 1px solid #e5e3de;
+      border-radius: 8px;
+      padding: 3rem 2.5rem;
+      width: 100%;
+      max-width: 380px;
+      text-align: center;
+    }
+    .brand {
+      font-family: 'Playfair Display', Georgia, serif;
+      font-size: 2rem;
+      color: #111;
+      margin-bottom: 0.4rem;
+    }
+    .subtitle {
+      font-size: 0.9rem;
+      color: #999;
+      margin-bottom: 2.5rem;
+    }
+    .btn {
+      display: block;
+      width: 100%;
+      padding: 0.8rem 1rem;
+      border-radius: 5px;
+      font-size: 1rem;
+      font-family: 'EB Garamond', Georgia, serif;
+      cursor: pointer;
+      text-decoration: none;
+      border: none;
+    }
+    .btn-admin {
+      background: #111;
+      color: #fff;
+      margin-bottom: 0.75rem;
+    }
+    .btn-admin:hover { background: #333; }
+    .btn-member {
+      background: #fff;
+      color: #333;
+      border: 1px solid #d1cfc9;
+    }
+    .btn-member:hover { border-color: #111; color: #111; }
+    .divider {
+      font-size: 0.78rem;
+      color: #ccc;
+      margin: 0.5rem 0;
+      letter-spacing: 0.05em;
+    }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <div class="brand">📚 Librify</div>
+    <div class="subtitle">Library Management System</div>
+    <a href="/dashboard" class="btn btn-admin">Admin Panel</a>
+    <div class="divider">or</div>
+    <a href="/portal/home" class="btn btn-member">Member Portal</a>
+  </div>
+</body>
+</html>

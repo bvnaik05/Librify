@@ -1,5 +1,6 @@
-from flask import Blueprint, render_template, request, session, jsonify, redirect, url_for
+from flask import Blueprint, render_template, request, session, jsonify, redirect, url_for, Response
 from app.database import get_db
+import urllib.request, json as _json, re as _re
 
 portal_bp = Blueprint('portal', __name__, url_prefix='/portal')
 
@@ -7,22 +8,12 @@ portal_bp = Blueprint('portal', __name__, url_prefix='/portal')
 # ── Auth helpers ──────────────────────────────────────────────────
 
 def member_login_required(f):
-    from functools import wraps
-    @wraps(f)
-    def decorated(*args, **kwargs):
-        if 'member_id' not in session:
-            return redirect(url_for('portal.login'))
-        return f(*args, **kwargs)
-    return decorated
+    # Auth bypassed — dummy landing page active
+    return f
 
 def api_member_required(f):
-    from functools import wraps
-    @wraps(f)
-    def decorated(*args, **kwargs):
-        if 'member_id' not in session:
-            return jsonify({'error': 'Not logged in'}), 401
-        return f(*args, **kwargs)
-    return decorated
+    # Auth bypassed — dummy landing page active
+    return f
 
 
 # ── Pages ─────────────────────────────────────────────────────────
@@ -42,6 +33,14 @@ def login():
 @portal_bp.route('/home')
 @member_login_required
 def home():
+    # Inject a dummy member session so API calls work without real login
+    if 'member_id' not in session:
+        db = get_db()
+        first = db.execute('SELECT id, first_name, last_name, member_code FROM members LIMIT 1').fetchone()
+        if first:
+            session['member_id']   = first['id']
+            session['member_name'] = f"{first['first_name']} {first['last_name']}"
+            session['member_code'] = first['member_code']
     return render_template('portal/home.html')
 
 @portal_bp.route('/catalogue')
@@ -53,6 +52,131 @@ def catalogue():
 @member_login_required
 def history():
     return render_template('portal/history.html')
+
+@portal_bp.route('/ebooks')
+@member_login_required
+def ebooks():
+    return render_template('portal/ebooks.html')
+
+@portal_bp.route('/reader/<int:book_id>')
+@member_login_required
+def reader(book_id):
+    db = get_db()
+    book = db.execute('SELECT id, title, author FROM books WHERE id=?', (book_id,)).fetchone()
+    if not book:
+        return "Book not found", 404
+    gid = request.args.get('gid', '')
+    return render_template('portal/reader.html', book=dict(book), gid=gid)
+
+@portal_bp.route('/api/gutenberg-content/<int:book_id>')
+def gutenberg_content(book_id):
+    """Return cleaned book HTML + chapter list as JSON."""
+    import ssl
+    db = get_db()
+    book = db.execute('SELECT title, author FROM books WHERE id=?', (book_id,)).fetchone()
+    if not book:
+        return jsonify({'error': 'not found'}), 404
+
+    gid  = request.args.get('gid', '').strip()
+    ctx  = ssl.create_default_context()
+    HDRS = {'User-Agent': 'Mozilla/5.0 (compatible; Librify/1.0)',
+            'Accept': 'text/html,application/xhtml+xml'}
+
+    def fetch(url, timeout=14):
+        req = urllib.request.Request(url, headers=HDRS)
+        with urllib.request.urlopen(req, timeout=timeout, context=ctx) as r:
+            return r.read().decode('utf-8', errors='replace')
+
+    # ── Resolve read URL ────────────────────────────────────────────
+    read_url = None
+    if gid:
+        for candidate in [
+            f"https://www.gutenberg.org/cache/epub/{gid}/pg{gid}-images.html",
+            f"https://www.gutenberg.org/files/{gid}/{gid}-h/{gid}-h.htm",
+            f"https://www.gutenberg.org/files/{gid}/{gid}-h.html",
+        ]:
+            try:
+                urllib.request.urlopen(
+                    urllib.request.Request(candidate, headers=HDRS, method='HEAD'),
+                    timeout=5, context=ctx)
+                read_url = candidate
+                break
+            except Exception:
+                continue
+
+    if not read_url:
+        try:
+            q = urllib.request.quote(f"{book['title']} {book['author']}")
+            with urllib.request.urlopen(
+                    urllib.request.Request(f"https://gutendex.com/books/?search={q}&mime_type=text%2Fhtml", headers=HDRS),
+                    timeout=8, context=ctx) as r:
+                meta = _json.loads(r.read())
+            fmts = (meta.get('results') or [{}])[0].get('formats', {})
+            read_url = (fmts.get('text/html; charset=utf-8') or fmts.get('text/html')
+                        or next((v for k, v in fmts.items() if 'html' in k), None))
+        except Exception:
+            pass
+
+    if not read_url:
+        return jsonify({'error': 'not_on_gutenberg'}), 404
+
+    try:
+        raw = fetch(read_url)
+    except Exception as e:
+        return jsonify({'error': str(e)}), 502
+
+    # ── Rewrite relative URLs ────────────────────────────────────────
+    base = 'https://www.gutenberg.org/' + read_url.split('gutenberg.org/')[-1].rsplit('/', 1)[0] + '/'
+    def abs_url(m):
+        attr, url = m.group(1), m.group(2)
+        if url.startswith(('https://', 'http://', '//', '#', 'mailto:', 'data:')):
+            return m.group(0)
+        return attr + ('https://www.gutenberg.org' + url if url.startswith('/') else base + url)
+    raw = _re.sub(r'((?:href|src|action)=["\'])([^"\']+)', abs_url, raw)
+
+    # ── Strip Gutenberg preamble ─────────────────────────────────────
+    # Cut everything before the START marker line
+    marker = _re.search(r'\*{3}\s*START OF (?:THE |THIS )?PROJECT GUTENBERG', raw, _re.IGNORECASE)
+    if marker:
+        # Move past the enclosing tag
+        after = raw[marker.end():]
+        tag_end = after.find('>')
+        raw = after[tag_end + 1:] if tag_end != -1 else after
+
+    # Cut the END marker and everything after
+    end_marker = _re.search(r'\*{3}\s*END OF (?:THE |THIS )?PROJECT GUTENBERG', raw, _re.IGNORECASE)
+    if end_marker:
+        # Walk back to opening tag
+        chunk = raw[:end_marker.start()]
+        last_tag = chunk.rfind('<')
+        raw = raw[:last_tag] if last_tag != -1 else chunk
+
+    # ── Extract <body> inner content only ───────────────────────────
+    body_m = _re.search(r'<body[^>]*>(.*)</body>', raw, _re.IGNORECASE | _re.DOTALL)
+    content = body_m.group(1) if body_m else raw
+
+    # ── Tag headings with IDs and collect chapter list ───────────────
+    chapters = []
+    counter  = [0]
+    def tag_heading(m):
+        tag, attrs, inner = m.group(1), m.group(2), m.group(3)
+        text = _re.sub(r'<[^>]+>', '', inner).strip()
+        if not text or len(text) > 120:
+            return m.group(0)
+        # Skip if already has an id
+        if 'id=' in attrs.lower():
+            existing_id = _re.search(r'id=["\']([^"\']+)', attrs)
+            if existing_id:
+                chapters.append({'id': existing_id.group(1), 'title': text, 'level': int(tag[1])})
+                return m.group(0)
+        counter[0] += 1
+        cid = f'ch-{counter[0]}'
+        chapters.append({'id': cid, 'title': text, 'level': int(tag[1])})
+        return f'<{tag} id="{cid}"{attrs}>{inner}</{tag}>'
+    content = _re.sub(r'<(h[123])([^>]*)>(.*?)</h[123]>', tag_heading, content,
+                      flags=_re.IGNORECASE | _re.DOTALL)
+
+    return jsonify({'html': content, 'chapters': chapters})
 
 
 # ── Auth API ──────────────────────────────────────────────────────
@@ -229,6 +353,80 @@ def api_join_waitlist():
     )
     db.commit()
     return jsonify({'message': 'Added to waitlist'})
+
+@portal_bp.route('/api/gutenberg-lookup')
+@api_member_required
+def api_gutenberg_lookup():
+    title  = request.args.get('title', '').strip()
+    author = request.args.get('author', '').strip()
+    if not title:
+        return jsonify({'found': False})
+    query = urllib.request.quote(f"{title} {author}")
+    url   = f"https://gutendex.com/books/?search={query}&mime_type=text%2Fhtml"
+    try:
+        req = urllib.request.Request(url, headers={'User-Agent': 'Librify/1.0'})
+        with urllib.request.urlopen(req, timeout=5) as resp:
+            data = _json.loads(resp.read())
+        results = data.get('results', [])
+        if results:
+            book = results[0]
+            html_formats = {k: v for k, v in book.get('formats', {}).items() if 'html' in k}
+            read_url = next(iter(html_formats.values()), None) or f"https://www.gutenberg.org/ebooks/{book['id']}"
+            return jsonify({
+                'found': True,
+                'gutenberg_id': book['id'],
+                'gutenberg_title': book['title'],
+                'read_url': read_url,
+            })
+    except Exception:
+        pass
+    return jsonify({'found': False})
+
+
+@portal_bp.route('/api/digital-rent', methods=['POST'])
+@api_member_required
+def api_digital_rent():
+    data    = request.get_json() or {}
+    book_id = data.get('book_id')
+    gutenberg_id = data.get('gutenberg_id')
+    if not book_id:
+        return jsonify({'error': 'book_id required'}), 400
+
+    db = get_db()
+    book = db.execute('SELECT id, title FROM books WHERE id=?', (book_id,)).fetchone()
+    if not book:
+        return jsonify({'error': 'Book not found'}), 404
+
+    # Check for an already-active rental
+    existing = db.execute(
+        "SELECT id, rental_end FROM digital_rentals WHERE member_id=? AND book_id=? AND status='Active' AND rental_end >= date('now')",
+        (session['member_id'], book_id)
+    ).fetchone()
+    if existing:
+        return jsonify({'error': f"You already have an active rental until {existing['rental_end']}"}), 400
+
+    db.execute(
+        "INSERT INTO digital_rentals (member_id, book_id, gutenberg_id, rental_start, rental_end, amount, status) "
+        "VALUES (?, ?, ?, date('now'), date('now','+7 days'), 15.0, 'Active')",
+        (session['member_id'], book_id, gutenberg_id)
+    )
+    db.commit()
+    return jsonify({'message': 'Rental activated for 7 days', 'amount': 15.0})
+
+
+@portal_bp.route('/api/my-digital-rentals')
+@api_member_required
+def api_my_digital_rentals():
+    db = get_db()
+    rows = db.execute('''
+        SELECT dr.id, dr.rental_start, dr.rental_end, dr.amount, dr.gutenberg_id, dr.status,
+               b.title, b.author,
+               CASE WHEN dr.rental_end >= date('now') AND dr.status='Active' THEN 1 ELSE 0 END as is_active
+        FROM digital_rentals dr JOIN books b ON dr.book_id = b.id
+        WHERE dr.member_id = ? ORDER BY dr.rental_start DESC
+    ''', (session['member_id'],)).fetchall()
+    return jsonify([dict(r) for r in rows])
+
 
 @portal_bp.route('/api/my-waitlist')
 @api_member_required
