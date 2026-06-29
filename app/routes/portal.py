@@ -354,33 +354,71 @@ def api_join_waitlist():
     db.commit()
     return jsonify({'message': 'Added to waitlist'})
 
-@portal_bp.route('/api/gutenberg-lookup')
-@api_member_required
-def api_gutenberg_lookup():
-    title  = request.args.get('title', '').strip()
-    author = request.args.get('author', '').strip()
-    if not title:
-        return jsonify({'found': False})
+def _gutenberg_lookup_network(title, author):
+    """Call gutendex once and return (gutenberg_id or None)."""
+    import ssl
+    ctx   = ssl.create_default_context()
     query = urllib.request.quote(f"{title} {author}")
     url   = f"https://gutendex.com/books/?search={query}&mime_type=text%2Fhtml"
     try:
-        req = urllib.request.Request(url, headers={'User-Agent': 'Librify/1.0'})
-        with urllib.request.urlopen(req, timeout=5) as resp:
+        req = urllib.request.Request(url, headers={'User-Agent': 'Mozilla/5.0 (compatible; Librify/1.0)'})
+        with urllib.request.urlopen(req, timeout=8, context=ctx) as resp:
             data = _json.loads(resp.read())
         results = data.get('results', [])
         if results:
-            book = results[0]
-            html_formats = {k: v for k, v in book.get('formats', {}).items() if 'html' in k}
-            read_url = next(iter(html_formats.values()), None) or f"https://www.gutenberg.org/ebooks/{book['id']}"
-            return jsonify({
-                'found': True,
-                'gutenberg_id': book['id'],
-                'gutenberg_title': book['title'],
-                'read_url': read_url,
-            })
+            return results[0]['id']
     except Exception:
         pass
+    return None
+
+
+@portal_bp.route('/api/gutenberg-lookup')
+@api_member_required
+def api_gutenberg_lookup():
+    """Per-book lookup — checks DB cache first, hits network only if unseen."""
+    title   = request.args.get('title', '').strip()
+    author  = request.args.get('author', '').strip()
+    book_id = request.args.get('book_id', '').strip()
+    if not title:
+        return jsonify({'found': False})
+
+    db = get_db()
+
+    # Return cached result immediately
+    if book_id:
+        row = db.execute('SELECT gutenberg_id, gutenberg_checked FROM books WHERE id=?', (book_id,)).fetchone()
+        if row and row['gutenberg_checked']:
+            gid = row['gutenberg_id']
+            return jsonify({'found': bool(gid), 'gutenberg_id': gid} if gid else {'found': False})
+
+    # Network call
+    gid = _gutenberg_lookup_network(title, author)
+
+    # Persist result so we never call the network again for this book
+    if book_id:
+        db.execute('UPDATE books SET gutenberg_id=?, gutenberg_checked=1 WHERE id=?', (gid, book_id))
+        db.commit()
+
+    if gid:
+        return jsonify({'found': True, 'gutenberg_id': gid})
     return jsonify({'found': False})
+
+
+@portal_bp.route('/api/gutenberg-all')
+@api_member_required
+def api_gutenberg_all():
+    """Return all books with their cached Gutenberg status in one query.
+       For books not yet checked, returns them with checked=False so the
+       client can fire individual lookups only for those.
+    """
+    db = get_db()
+    rows = db.execute('''
+        SELECT b.id, b.isbn, b.title, b.author, c.name as category_name,
+               b.available_copies, b.gutenberg_id, b.gutenberg_checked
+        FROM books b LEFT JOIN categories c ON b.category_id = c.id
+        ORDER BY c.name, b.title
+    ''').fetchall()
+    return jsonify([dict(r) for r in rows])
 
 
 @portal_bp.route('/api/digital-rent', methods=['POST'])

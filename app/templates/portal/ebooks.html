@@ -24,68 +24,81 @@
 
   #book-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
-    gap: 1.25rem;
+    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+    gap: 1.5rem;
   }
 
   .book-card {
-    background: #fff; border: 1px solid #e5e3de; border-radius: 8px;
+    background: #fff; border: 1px solid #e5e3de; border-radius: 10px;
     overflow: hidden; display: flex; flex-direction: column;
-    transition: box-shadow 0.15s;
+    transition: box-shadow 0.18s, transform 0.18s;
   }
-  .book-card:hover { box-shadow: 0 4px 18px rgba(0,0,0,0.10); }
+  .book-card:hover { box-shadow: 0 8px 28px rgba(0,0,0,0.13); transform: translateY(-2px); }
 
+  /* Cover area — 3:4 aspect ratio like a real book */
   .book-cover {
-    height: 200px; position: relative; overflow: hidden;
+    position: relative;
+    padding-top: 133%; /* 4/3 */
+    overflow: hidden;
+  }
+  .book-cover-inner {
+    position: absolute; inset: 0;
     display: flex; align-items: flex-end;
   }
-  /* Real cover image */
-  .book-cover img {
-    position: absolute; inset: 0; width: 100%; height: 100%;
-    object-fit: cover; display: block;
-  }
-  /* Gradient fallback — hidden when image loads */
+  /* Gradient fills the whole inner area */
   .book-cover-gradient {
     position: absolute; inset: 0;
+    transition: opacity 0.3s;
   }
+  .book-cover-gradient.hidden { opacity: 0; }
   .book-cover-spine {
-    position: absolute; left: 0; top: 0; bottom: 0; width: 10px;
-    background: rgba(0,0,0,0.18); z-index: 1;
+    position: absolute; left: 0; top: 0; bottom: 0; width: 12px;
+    background: rgba(0,0,0,0.22); z-index: 1;
   }
-  /* Title overlay — visible only when no real cover */
+  /* Real cover photo */
+  .book-cover-img {
+    position: absolute; inset: 0; width: 100%; height: 100%;
+    object-fit: cover; object-position: center top;
+    opacity: 0; transition: opacity 0.3s;
+  }
+  .book-cover-img.loaded { opacity: 1; }
+  /* Title shown only when no photo */
   .book-cover-title {
     position: relative; z-index: 2;
-    padding: 0.75rem;
+    padding: 0.85rem 0.85rem 0.85rem 1.1rem;
     font-family: 'Playfair Display', Georgia, serif;
-    font-size: 0.85rem; font-weight: 600; color: #fff;
-    text-shadow: 0 1px 4px rgba(0,0,0,0.6);
-    line-height: 1.3;
+    font-size: 0.9rem; font-weight: 600; color: #fff;
+    text-shadow: 0 1px 6px rgba(0,0,0,0.7);
+    line-height: 1.35; transition: opacity 0.3s;
   }
+  .book-cover-title.hidden { opacity: 0; }
 
   .gutenberg-badge {
-    position: absolute; top: 0.5rem; right: 0.5rem; z-index: 3;
-    background: rgba(255,255,255,0.92); color: #1a6b3c;
-    font-size: 0.68rem; padding: 0.2rem 0.45rem; border-radius: 20px;
-    font-weight: 600; letter-spacing: 0.03em;
+    position: absolute; top: 0.6rem; right: 0.6rem; z-index: 4;
+    background: rgba(255,255,255,0.93); color: #1a6b3c;
+    font-size: 0.68rem; padding: 0.22rem 0.55rem; border-radius: 20px;
+    font-weight: 600; letter-spacing: 0.03em; box-shadow: 0 1px 4px rgba(0,0,0,0.12);
   }
 
-  .book-body { padding: 0.75rem; flex: 1; display: flex; flex-direction: column; gap: 0.35rem; }
-  .book-author { font-size: 0.78rem; color: #888; }
-  .book-cat    { font-size: 0.72rem; color: #aaa; text-transform: uppercase; letter-spacing: 0.04em; }
+  .book-body { padding: 0.8rem; flex: 1; display: flex; flex-direction: column; gap: 0.3rem; }
+  .book-title-text { font-size: 0.88rem; font-weight: 500; color: #111; line-height: 1.3; }
+  .book-author { font-size: 0.78rem; color: #888; margin-top: 0.1rem; }
+  .book-cat    { font-size: 0.68rem; color: #bbb; text-transform: uppercase; letter-spacing: 0.05em; margin-top: 0.15rem; }
   .avail-chip  {
-    display: inline-block; font-size: 0.7rem; padding: 0.15rem 0.5rem;
-    border-radius: 20px; margin-top: auto;
+    display: inline-block; font-size: 0.7rem; padding: 0.18rem 0.55rem;
+    border-radius: 20px; margin-top: 0.5rem;
   }
   .avail-yes { background: #f0faf4; color: #1a6b3c; }
   .avail-no  { background: #faf0f0; color: #9b1c1c; }
 
-  .book-actions { padding: 0.65rem 0.75rem 0.75rem; }
+  .book-actions { padding: 0.6rem 0.8rem 0.8rem; }
   .btn-read {
     display: block; width: 100%; text-align: center;
-    padding: 0.45rem 0.5rem; border-radius: 4px;
-    font-size: 0.82rem; cursor: pointer;
+    padding: 0.5rem; border-radius: 5px;
+    font-size: 0.84rem; cursor: pointer;
     font-family: 'EB Garamond', Georgia, serif; text-decoration: none;
     background: #f0faf4; color: #1a6b3c; border: 1px solid #a7f3c8;
+    transition: background 0.12s;
   }
   .btn-read:hover { background: #dcfce7; }
 
@@ -109,8 +122,12 @@
 
 {% block scripts %}
 <script>
+const LS_KEY = 'librify_gcache_v1';
 let _books = [], _cats = [], _activeCat = null;
-const _gCache = {};
+let _gCache = {};
+
+function saveCache() { try { localStorage.setItem(LS_KEY, JSON.stringify(_gCache)); } catch(e) {} }
+function loadCache() { try { _gCache = JSON.parse(localStorage.getItem(LS_KEY) || '{}'); } catch(e) { _gCache = {}; } }
 
 const PALETTES = [
   ['#2d4a3e','#3d6b5a'], ['#3b2a4a','#5a3d7a'], ['#4a2d2a','#7a4a3d'],
@@ -129,28 +146,46 @@ function coverStyle(catName) {
 }
 
 async function init() {
-  [_books, _cats] = await Promise.all([ papi('/api/catalogue'), papi('/api/categories') ]);
+  loadCache();
+  // Single call — returns all books with their DB-cached gutenberg status
+  const rows = await papi('/api/gutenberg-all');
+  _books = rows;
+  _cats  = [...new Map(rows.filter(r => r.category_name)
+    .map(r => [r.category_name, { id: r.category_name, name: r.category_name }])).values()];
+
+  // Render books already confirmed (DB or localStorage)
+  rows.forEach(b => {
+    const key = String(b.id);
+    if (b.gutenberg_checked) {
+      _gCache[key] = b.gutenberg_id ? { found: true, gutenberg_id: b.gutenberg_id } : { found: false };
+    }
+    if (_gCache[key]?.found) appendCard(b, _gCache[key]);
+  });
   buildPills(null);
-  populateGrid(_books);
+  saveCache();
+
+  // Network lookups only for DB-unchecked books
+  rows.filter(b => !b.gutenberg_checked).forEach(b => lookupAndAppend(b));
 }
 
 function buildPills(activeCatId) {
-  // Pills show counts of Gutenberg-found books only
-  const found = _books.filter(b => _gCache[b.id]?.found);
+  const found = _books.filter(b => _gCache[String(b.id)]?.found);
+  const cats  = [...new Set(found.map(b => b.category_name).filter(Boolean))];
   let html = pill(null, 'All', found.length, activeCatId === null);
-  _cats.forEach(c => {
-    const n = found.filter(b => b.category_name === c.name).length;
-    if (n > 0) html += pill(c.id, c.name, n, activeCatId === c.id);
+  cats.forEach(name => {
+    const n = found.filter(b => b.category_name === name).length;
+    html += pill(name, name, n, activeCatId === name);
   });
   document.getElementById('cat-pills').innerHTML = html;
 }
 
 function pill(id, name, count, active) {
   const bg = active ? '#111' : '#fff', color = active ? '#fff' : '#555', border = active ? '#111' : '#d1cfc9';
-  return `<button onclick="filterCat(${id})"
+  const onclick = id === null ? 'filterCat(null)' : `filterCat('${name}')`;
+  return `<button onclick="${onclick}"
     style="padding:0.3rem 0.85rem;border-radius:20px;font-size:0.82rem;cursor:pointer;
            font-family:'EB Garamond',Georgia,serif;border:1px solid ${border};background:${bg};color:${color};">
-    ${name} <span style="opacity:0.6;">${count}</span>
+    ${esc(name)} <span style="opacity:0.6;">${count}</span>
   </button>`;
 }
 
@@ -158,48 +193,34 @@ function filterCat(catId) {
   _activeCat = catId;
   document.getElementById('search-q').value = '';
   buildPills(catId);
-  const subset = catId === null ? _books : _books.filter(b => {
-    const c = _cats.find(x => x.id === catId);
-    return c && b.category_name === c.name;
-  });
-  // Only show already-confirmed Gutenberg books for this category
   const grid = document.getElementById('book-grid');
   grid.innerHTML = '';
-  subset.filter(b => _gCache[b.id]?.found).forEach(b => appendCard(b, _gCache[b.id]));
-  if (!grid.children.length) grid.innerHTML = '<div class="empty-state">No books available online in this category.</div>';
-}
-
-// Render a list of books — check cache first, fire lookup for unchecked ones
-function populateGrid(books) {
-  const grid = document.getElementById('book-grid');
-  grid.innerHTML = '';
-  books.forEach(b => {
-    if (_gCache[b.id]?.found) {
-      appendCard(b, _gCache[b.id]);
-    } else if (_gCache[b.id] === undefined) {
-      lookupAndAppend(b);
-    }
-    // if _gCache[b.id].found === false, skip silently
-  });
+  _books
+    .filter(b => _gCache[String(b.id)]?.found && (catId === null || b.category_name === catId))
+    .forEach(b => appendCard(b, _gCache[String(b.id)]));
+  if (!grid.children.length)
+    grid.innerHTML = '<div class="empty-state">No books available online in this category.</div>';
 }
 
 async function lookupAndAppend(b) {
+  const key = String(b.id);
+  if (_gCache[key] !== undefined) {
+    if (_gCache[key].found) appendCard(b, _gCache[key]);
+    return;
+  }
   try {
-    const g = await papi(`/api/gutenberg-lookup?title=${encodeURIComponent(b.title)}&author=${encodeURIComponent(b.author)}`);
-    _gCache[b.id] = g;
-    if (g.found) {
-      appendCard(b, g);
-      buildPills(_activeCat); // refresh counts
-    }
+    const g = await papi(`/api/gutenberg-lookup?book_id=${b.id}&title=${encodeURIComponent(b.title)}&author=${encodeURIComponent(b.author)}`);
+    _gCache[key] = g;
+    saveCache();
+    if (g.found) { appendCard(b, g); buildPills(_activeCat); }
   } catch(e) {
-    _gCache[b.id] = { found: false };
+    _gCache[key] = { found: false };
   }
 }
 
 function appendCard(b, g) {
   const grid = document.getElementById('book-grid');
-  const empty = grid.querySelector('.empty-state');
-  if (empty) empty.remove();
+  grid.querySelector('.empty-state')?.remove();
   if (document.getElementById(`card-${b.id}`)) return;
 
   const cat = b.category_name || 'Uncategorised';
@@ -250,17 +271,13 @@ async function doSearch() {
   const results = await papi('/api/catalogue?q=' + encodeURIComponent(q));
   const grid = document.getElementById('book-grid');
   grid.innerHTML = '';
-  results.filter(b => _gCache[b.id]?.found).forEach(b => appendCard(b, _gCache[b.id]));
+  results.filter(b => _gCache[String(b.id)]?.found).forEach(b => appendCard(b, _gCache[String(b.id)]));
   if (!grid.children.length) grid.innerHTML = '<div class="empty-state">No online books match your search.</div>';
 }
 
 function clearSearch() {
   document.getElementById('search-q').value = '';
-  _activeCat = null;
-  buildPills(null);
-  const grid = document.getElementById('book-grid');
-  grid.innerHTML = '';
-  _books.filter(b => _gCache[b.id]?.found).forEach(b => appendCard(b, _gCache[b.id]));
+  filterCat(null);
 }
 
 document.getElementById('search-q').addEventListener('keydown', e => { if (e.key === 'Enter') doSearch(); });

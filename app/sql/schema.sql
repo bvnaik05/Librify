@@ -21,7 +21,9 @@ CREATE TABLE books (
     category_id INTEGER REFERENCES categories(id),
     edition TEXT,
     total_copies INTEGER DEFAULT 0,
-    available_copies INTEGER DEFAULT 0
+    available_copies INTEGER DEFAULT 0,
+    gutenberg_id      INTEGER DEFAULT NULL,
+    gutenberg_checked INTEGER DEFAULT 0   -- 0=unchecked, 1=checked
 );
 
 -- Represents ONE physical copy of a book

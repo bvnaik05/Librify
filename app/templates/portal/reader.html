@@ -1,71 +1,267 @@
 {% extends "portal/base.html" %}
-{% block title %}{{ book.title }} · Librify Reader{% endblock %}
+{% block title %}{{ book.title }} · Librify{% endblock %}
 
 {% block content %}
 <style>
+  /* Full-viewport layout — override base padding */
   main { max-width: 100% !important; padding: 0 !important; }
 
+  /* ── Shell ── */
   .reader-shell {
     display: flex;
     flex-direction: column;
     height: calc(100vh - 56px);
+    font-family: Georgia, serif;
   }
 
-  .reader-bar {
+  /* ── Top bar ── */
+  .reader-topbar {
     display: flex;
     align-items: center;
-    gap: 1rem;
-    padding: 0.6rem 1.25rem;
-    background: #1a1a1a;
-    border-bottom: 1px solid #333;
+    gap: 0.75rem;
+    padding: 0 1.25rem;
+    height: 48px;
+    background: #1c1c1c;
+    border-bottom: 1px solid #2e2e2e;
     flex-shrink: 0;
   }
-  .reader-bar-title {
+  .topbar-toggle {
+    width: 34px; height: 34px;
+    background: none; border: 1px solid #3a3a3a; border-radius: 4px;
+    color: #aaa; font-size: 1rem; cursor: pointer;
+    display: flex; align-items: center; justify-content: center;
+    flex-shrink: 0; transition: border-color .15s, color .15s;
+  }
+  .topbar-toggle:hover { border-color: #888; color: #fff; }
+  .topbar-title {
     flex: 1;
-    font-family: 'Playfair Display', Georgia, serif;
-    font-size: 0.95rem;
-    color: #e8e6e0;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-  .reader-bar-author {
-    font-size: 0.78rem;
-    color: #888;
-    white-space: nowrap;
-  }
-  .reader-back {
-    padding: 0.35rem 0.85rem;
-    background: none;
-    border: 1px solid #444;
-    border-radius: 4px;
+    font-family: Georgia, serif;
+    font-size: 0.9rem;
     color: #ccc;
-    font-size: 0.8rem;
-    cursor: pointer;
-    font-family: 'EB Garamond', Georgia, serif;
-    text-decoration: none;
-    white-space: nowrap;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   }
-  .reader-back:hover { border-color: #aaa; color: #fff; }
+  .topbar-author { font-size: 0.78rem; color: #666; white-space: nowrap; }
+  .topbar-back {
+    padding: 0.3rem 0.8rem;
+    background: none; border: 1px solid #3a3a3a; border-radius: 4px;
+    color: #aaa; font-size: 0.8rem; cursor: pointer;
+    font-family: Georgia, serif; text-decoration: none; white-space: nowrap;
+    transition: border-color .15s, color .15s;
+  }
+  .topbar-back:hover { border-color: #888; color: #fff; }
 
-  .reader-frame {
+  /* ── Body row (sidebar + content) ── */
+  .reader-body {
+    display: flex;
     flex: 1;
-    width: 100%;
-    border: none;
-    background: #fdfcf8;
+    overflow: hidden;
   }
+
+  /* ── Sidebar ── */
+  .reader-sidebar {
+    width: 260px;
+    background: #f9f8f5;
+    border-right: 1px solid #e5e3de;
+    display: flex;
+    flex-direction: column;
+    flex-shrink: 0;
+    transition: width .22s ease, opacity .22s ease;
+    overflow: hidden;
+  }
+  .reader-sidebar.collapsed { width: 0; opacity: 0; }
+
+  .sidebar-header {
+    padding: 1rem 1.1rem 0.6rem;
+    font-size: 0.68rem;
+    text-transform: uppercase;
+    letter-spacing: .07em;
+    color: #aaa;
+    border-bottom: 1px solid #e5e3de;
+    flex-shrink: 0;
+  }
+  .sidebar-list {
+    flex: 1;
+    overflow-y: auto;
+    padding: 0.5rem 0;
+  }
+  .sidebar-list::-webkit-scrollbar { width: 4px; }
+  .sidebar-list::-webkit-scrollbar-thumb { background: #d1cfc9; border-radius: 2px; }
+
+  .ch-link {
+    display: block;
+    padding: 0.4rem 1.1rem;
+    font-family: Georgia, serif;
+    font-size: 0.82rem;
+    color: #444;
+    text-decoration: none;
+    line-height: 1.4;
+    border-left: 2px solid transparent;
+    transition: background .1s, border-color .1s, color .1s;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .ch-link:hover { background: #f0ede8; color: #111; border-left-color: #bbb; }
+  .ch-link.active { background: #ede9e2; color: #111; border-left-color: #111; font-weight: 500; }
+  .ch-link.level-2 { padding-left: 1.8rem; font-size: 0.78rem; color: #777; }
+  .ch-link.level-3 { padding-left: 2.5rem; font-size: 0.74rem; color: #999; }
+
+  /* ── Book content ── */
+  .reader-content {
+    flex: 1;
+    overflow-y: auto;
+    background: #fdfcf8;
+    padding: 3rem 4rem;
+  }
+  .reader-content::-webkit-scrollbar { width: 6px; }
+  .reader-content::-webkit-scrollbar-thumb { background: #d1cfc9; border-radius: 3px; }
+
+  /* Constrain reading width */
+  .book-body-inner {
+    max-width: 680px;
+    margin: 0 auto;
+    font-family: Georgia, serif;
+    font-size: 1.05rem;
+    line-height: 1.85;
+    color: #222;
+  }
+
+  /* Override any Gutenberg font styles */
+  .book-body-inner * { font-family: Georgia, serif !important; }
+
+  .book-body-inner h1,
+  .book-body-inner h2,
+  .book-body-inner h3 {
+    font-family: Georgia, serif !important;
+    font-weight: bold;
+    margin: 2.5rem 0 1rem;
+    color: #111;
+    line-height: 1.3;
+  }
+  .book-body-inner h1 { font-size: 1.6rem; }
+  .book-body-inner h2 { font-size: 1.25rem; }
+  .book-body-inner h3 { font-size: 1.05rem; }
+  .book-body-inner p  { margin-bottom: 1.1rem; text-align: justify; }
+  .book-body-inner img { max-width: 100%; height: auto; margin: 1rem auto; display: block; }
+  .book-body-inner a  { color: #555; }
+  .book-body-inner pre,
+  .book-body-inner blockquote { font-family: Georgia, serif !important; }
+
+  /* Strip Gutenberg's inline table-of-contents at the top */
+  .book-body-inner .toc,
+  .book-body-inner #toc { display: none; }
 </style>
 
 <div class="reader-shell">
-  <div class="reader-bar">
-    <a href="/portal/ebooks" class="reader-back">← Read Online</a>
-    <div class="reader-bar-title">{{ book.title }}</div>
-    <div class="reader-bar-author">{{ book.author }}</div>
+
+  <!-- Top bar -->
+  <div class="reader-topbar">
+    <button class="topbar-toggle" id="sidebar-toggle" onclick="toggleSidebar()" title="Toggle chapters">
+      ☰
+    </button>
+    <a href="/portal/ebooks" class="topbar-back">← Read Online</a>
+    <div class="topbar-title">{{ book.title }}</div>
+    <div class="topbar-author">{{ book.author }}</div>
   </div>
-  <iframe
-    class="reader-frame"
-    src="/portal/api/gutenberg-proxy/{{ book.id }}{% if gid %}?gid={{ gid }}{% endif %}"
-    sandbox="allow-same-origin allow-scripts allow-popups allow-forms"
-  ></iframe>
+
+  <!-- Body -->
+  <div class="reader-body">
+
+    <!-- Sidebar -->
+    <div class="reader-sidebar" id="sidebar">
+      <div class="sidebar-header">Chapters</div>
+      <div class="sidebar-list" id="chapter-list">
+        <div style="padding:1rem 1.1rem;font-size:0.8rem;color:#bbb;">Loading…</div>
+      </div>
+    </div>
+
+    <!-- Content -->
+    <div class="reader-content" id="reader-content">
+      <div class="book-body-inner" id="book-body">
+        <div style="text-align:center;color:#bbb;padding:4rem 0;font-size:0.95rem;">
+          Fetching book…
+        </div>
+      </div>
+    </div>
+
+  </div>
 </div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const BOOK_ID = {{ book.id }};
+const GID     = '{{ gid }}';
+let _sidebarOpen = true;
+
+async function loadBook() {
+  try {
+    const url = `/portal/api/gutenberg-content/${BOOK_ID}` + (GID ? `?gid=${GID}` : '');
+    const data = await papi(url.replace('/portal', ''));  // papi prepends /portal
+    renderBook(data.html, data.chapters);
+  } catch(e) {
+    document.getElementById('book-body').innerHTML =
+      `<p style="color:#999;text-align:center;padding:3rem;">Could not load book content. <a href="/portal/ebooks">← Go back</a></p>`;
+    document.getElementById('chapter-list').innerHTML =
+      `<div style="padding:1rem;font-size:0.8rem;color:#bbb;">—</div>`;
+  }
+}
+
+function renderBook(html, chapters) {
+  document.getElementById('book-body').innerHTML = html;
+
+  // Build sidebar
+  if (!chapters.length) {
+    document.getElementById('chapter-list').innerHTML =
+      '<div style="padding:1rem 1.1rem;font-size:0.8rem;color:#bbb;">No chapters found.</div>';
+    return;
+  }
+  document.getElementById('chapter-list').innerHTML = chapters.map(c => `
+    <a class="ch-link level-${c.level}" href="#${c.id}" onclick="chapterClick(event,'${c.id}')">
+      ${escHtml(c.title)}
+    </a>`).join('');
+
+  // Highlight active chapter on scroll
+  const content  = document.getElementById('reader-content');
+  const headings = chapters.map(c => document.getElementById(c.id)).filter(Boolean);
+  content.addEventListener('scroll', () => highlightActive(headings, chapters), { passive: true });
+}
+
+function chapterClick(e, id) {
+  e.preventDefault();
+  const el = document.getElementById(id);
+  if (el) {
+    document.getElementById('reader-content').scrollTo({ top: el.offsetTop - 24, behavior: 'smooth' });
+    setActive(id);
+  }
+}
+
+function highlightActive(headings, chapters) {
+  const scrollTop = document.getElementById('reader-content').scrollTop + 80;
+  let active = headings[0];
+  for (const h of headings) {
+    if (h.offsetTop <= scrollTop) active = h;
+    else break;
+  }
+  if (active) setActive(active.id);
+}
+
+function setActive(id) {
+  document.querySelectorAll('.ch-link').forEach(a => a.classList.remove('active'));
+  const link = document.querySelector(`.ch-link[href="#${id}"]`);
+  if (link) {
+    link.classList.add('active');
+    link.scrollIntoView({ block: 'nearest' });
+  }
+}
+
+function toggleSidebar() {
+  _sidebarOpen = !_sidebarOpen;
+  document.getElementById('sidebar').classList.toggle('collapsed', !_sidebarOpen);
+}
+
+function escHtml(s) {
+  return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+
+loadBook();
+</script>
 {% endblock %}
