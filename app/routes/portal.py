@@ -92,46 +92,78 @@ def api_book_info(book_id):
     description = None
     author_bio  = None
 
-    # Try Google Books API (free, no key needed for basic queries)
-    try:
-        q = urllib.request.quote(f'intitle:{book["title"]} inauthor:{book["author"]}')
-        url = f'https://www.googleapis.com/books/v1/volumes?q={q}&maxResults=1&langRestrict=en'
-        req = urllib.request.Request(url, headers=HDRS)
+    def wiki_summary(title):
+        """Fetch Wikipedia page summary for a given title."""
+        slug = urllib.request.quote(title.replace(' ', '_'))
+        url  = f'https://en.wikipedia.org/api/rest_v1/page/summary/{slug}'
+        req  = urllib.request.Request(url, headers=HDRS)
         with urllib.request.urlopen(req, timeout=8, context=ctx) as r:
             data = _json.loads(r.read())
-        items = data.get('items', [])
-        if items:
-            info = items[0].get('volumeInfo', {})
-            raw_desc = info.get('description', '')
-            if raw_desc:
-                # Strip HTML tags Google sometimes includes
-                raw_desc = _re.sub(r'<[^>]+>', '', raw_desc).strip()
-                # Trim to ~400 chars at a sentence boundary to avoid spoilers
-                if len(raw_desc) > 420:
-                    cut = raw_desc[:420].rfind('.')
-                    raw_desc = raw_desc[:cut + 1] if cut > 200 else raw_desc[:420] + '…'
-                description = raw_desc
+        return data.get('extract', '').strip()
+
+    # 1. Book description — Wikipedia is most reliable for classic literature
+    for title_attempt in [book['title'],
+                           _re.sub(r'\s*[;:,].*', '', book['title'])]:  # try shortened title too
+        try:
+            extract = wiki_summary(title_attempt)
+            if extract and len(extract) > 60:
+                # Trim to ~420 chars at sentence boundary to keep it spoiler-free
+                if len(extract) > 440:
+                    cut = extract[:440].rfind('.')
+                    extract = extract[:cut + 1] if cut > 150 else extract[:440] + '…'
+                description = extract
+                break
+        except Exception:
+            continue
+
+    # 2. Fallback — Google Books API
+    if not description:
+        try:
+            q   = urllib.request.quote(f'intitle:{book["title"]} inauthor:{book["author"]}')
+            url = f'https://www.googleapis.com/books/v1/volumes?q={q}&maxResults=1&langRestrict=en'
+            req = urllib.request.Request(url, headers=HDRS)
+            with urllib.request.urlopen(req, timeout=8, context=ctx) as r:
+                data = _json.loads(r.read())
+            items = data.get('items', [])
+            if items:
+                raw = _re.sub(r'<[^>]+>', '', items[0].get('volumeInfo', {}).get('description', '')).strip()
+                if raw:
+                    if len(raw) > 440:
+                        cut = raw[:440].rfind('.')
+                        raw = raw[:cut + 1] if cut > 150 else raw[:440] + '…'
+                    description = raw
+        except Exception:
+            pass
+
+    # 3. Author bio — Wikipedia summary for the author
+    try:
+        bio_extract = wiki_summary(book['author'])
+        if bio_extract:
+            # Keep only the first sentence
+            first_sentence = bio_extract.split('.')[0].strip()
+            author_bio = first_sentence + '.'
     except Exception:
         pass
 
-    # Author bio: first sentence from Open Library author search
-    try:
-        author_q = urllib.request.quote(book['author'])
-        url = f'https://openlibrary.org/search/authors.json?q={author_q}&limit=1'
-        req = urllib.request.Request(url, headers=HDRS)
-        with urllib.request.urlopen(req, timeout=6, context=ctx) as r:
-            data = _json.loads(r.read())
-        docs = data.get('docs', [])
-        if docs:
-            doc = docs[0]
-            birth = doc.get('birth_date', '')
-            death = doc.get('death_date', '')
-            top_work = doc.get('top_work', '')
-            dates = f' ({birth}–{death})' if birth else ''
-            known_for = f', best known for <em>{top_work}</em>' if top_work else ''
-            author_bio = f'{book["author"]}{dates} was a celebrated author{known_for}.'
-    except Exception:
-        pass
+    # 4. Fallback author bio from Open Library
+    if not author_bio:
+        try:
+            author_q = urllib.request.quote(book['author'])
+            url = f'https://openlibrary.org/search/authors.json?q={author_q}&limit=1'
+            req = urllib.request.Request(url, headers=HDRS)
+            with urllib.request.urlopen(req, timeout=6, context=ctx) as r:
+                data = _json.loads(r.read())
+            docs = data.get('docs', [])
+            if docs:
+                doc   = docs[0]
+                birth = doc.get('birth_date', '')
+                death = doc.get('death_date', '')
+                dates = f' ({birth}–{death})' if birth else ''
+                top   = doc.get('top_work', '')
+                known = f', best known for <em>{top}</em>' if top else ''
+                author_bio = f'{book["author"]}{dates} was a celebrated author{known}.'
+        except Exception:
+            pass
 
     # Persist
     db.execute(
