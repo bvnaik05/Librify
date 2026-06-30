@@ -125,7 +125,7 @@ function renderTable(status) {
               <span style="font-size:0.78rem;color:#aaa;">${f.member_code}</span>
             </td>
             <td style="padding:0.65rem 0.5rem;color:#555;max-width:160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${f.title}</td>
-            <td style="padding:0.65rem 0.5rem;color:#888;">${f.fine_type}</td>
+            <td style="padding:0.65rem 0.5rem;color:#888;">${f.fine_type === 'Overdue' ? 'Not Returned' : f.fine_type}</td>
             <td style="padding:0.65rem 0.5rem;font-weight:600;color:#111;">₹${f.amount.toFixed(0)}</td>
             <td style="padding:0.65rem 0.5rem;color:#b91c1c;font-size:0.85rem;">${fmtDate(getDueDate(f))}</td>
             <td style="padding:0.65rem 0.5rem;color:#888;font-size:0.85rem;">${returnedOn}</td>

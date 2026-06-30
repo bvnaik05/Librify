@@ -280,7 +280,7 @@ function renderFines(fines) {
     <tbody>
       ${fines.map(f => `<tr>
         <td style="font-weight:500;color:#111;">${esc(f.title)}</td>
-        <td style="color:#888;">${f.fine_type}</td>
+        <td style="color:#888;">${f.fine_type === 'Overdue' ? 'Not Returned' : f.fine_type}</td>
         <td style="font-weight:500;color:#111;">₹${f.amount.toFixed(0)}</td>
         <td style="color:#888;font-size:0.85rem;">${fmtDate(f.return_date)}</td>
         <td>${f.status==='Paid'
