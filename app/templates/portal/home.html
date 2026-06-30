@@ -2,115 +2,445 @@
 {% block title %}My Library · Librify{% endblock %}
 
 {% block content %}
-<div style="margin-bottom:2rem;">
-  <h1 id="greeting" style="font-size:1.75rem;color:#111;">Welcome back</h1>
-  <p style="font-size:0.875rem;color:#888;margin-top:0.2rem;" id="membership-status">—</p>
+<style>
+  /* ── Greeting ── */
+  .home-greeting { font-size: 1.6rem; color: #111; margin-bottom: 0.2rem; }
+  .home-sub      { font-size: 0.85rem; color: #aaa; margin-bottom: 2rem; }
+
+  /* ── Shelf section ── */
+  .shelf-section { margin-bottom: 2.5rem; }
+  .shelf-header {
+    display: flex; align-items: baseline; justify-content: space-between;
+    margin-bottom: 1rem;
+  }
+  .shelf-category {
+    font-size: 1.25rem; color: #111; letter-spacing: -0.01em;
+    min-height: 1.6rem; transition: opacity .2s;
+  }
+  .shelf-nav { display: flex; gap: 0.5rem; align-items: center; }
+  .shelf-nav-btn {
+    width: 28px; height: 28px; border-radius: 50%; border: 1px solid #d1cfc9;
+    background: #fff; cursor: pointer; font-size: 0.8rem; color: #555;
+    display: flex; align-items: center; justify-content: center;
+    transition: border-color .1s, background .1s;
+  }
+  .shelf-nav-btn:hover { border-color: #111; background: #111; color: #fff; }
+  .shelf-nav-btn:disabled { opacity: 0.3; cursor: default; }
+  .shelf-nav-btn:disabled:hover { border-color: #d1cfc9; background: #fff; color: #555; }
+
+  /* Category dots */
+  .cat-dots { display: flex; gap: 5px; align-items: center; }
+  .cat-dot {
+    width: 6px; height: 6px; border-radius: 50%;
+    background: #d1cfc9; cursor: pointer; transition: background .15s, transform .15s;
+  }
+  .cat-dot.active { background: #111; transform: scale(1.2); }
+
+  /* Book shelf rail */
+  .shelf-rail {
+    display: grid; grid-template-columns: repeat(3, 1fr); gap: 1rem;
+    padding: 1.25rem 1.25rem 0.5rem;
+    background: #fff; border: 1px solid #e5e3de; border-radius: 8px;
+    position: relative;
+  }
+  /* Shelf plank line */
+  .shelf-rail::after {
+    content: ''; position: absolute; bottom: 0; left: 0; right: 0;
+    height: 6px; background: #e5e3de; border-radius: 0 0 8px 8px;
+  }
+
+  /* Book card in shelf */
+  .shelf-book {
+    display: flex; flex-direction: column; align-items: center;
+    cursor: grab; user-select: none; position: relative;
+  }
+  .shelf-book:active { cursor: grabbing; }
+  .shelf-book-cover {
+    width: 100%; padding-top: 140%; border-radius: 4px; position: relative;
+    background: linear-gradient(135deg, #2d4a3e, #3d6b5a);
+    background-size: cover; background-position: center top;
+    box-shadow: 2px 3px 8px rgba(0,0,0,.15);
+    transition: transform .15s, box-shadow .15s;
+    overflow: hidden;
+  }
+  .shelf-book:hover .shelf-book-cover {
+    transform: translateY(-4px) scale(1.02);
+    box-shadow: 4px 8px 18px rgba(0,0,0,.22);
+  }
+  .shelf-book.dragging { opacity: 0.4; }
+  .shelf-book-title {
+    font-size: 0.72rem; color: #888; margin-top: 0.5rem; text-align: center;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    width: 100%; padding: 0 2px;
+  }
+
+  /* drag-over highlight for wishlist */
+  .wishlist-drop-hint {
+    position: absolute; inset: 0; border-radius: 8px;
+    border: 2px dashed #aaa; background: rgba(0,0,0,.02);
+    display: none; pointer-events: none; z-index: 1;
+  }
+  .wishlist-shelf.drag-over .wishlist-drop-hint { display: block; }
+
+  /* ── Wishlist ── */
+  .wishlist-section { margin-bottom: 2.5rem; }
+  .wishlist-title {
+    font-size: 1.1rem; color: #111; margin-bottom: 0.75rem;
+    display: flex; align-items: center; gap: 0.5rem;
+  }
+  .wishlist-count {
+    font-size: 0.72rem; background: #f0ede8; color: #888;
+    padding: 0.15rem 0.5rem; border-radius: 20px;
+  }
+  .wishlist-shelf {
+    min-height: 140px; padding: 1rem;
+    background: #faf9f7; border: 1px dashed #d1cfc9; border-radius: 8px;
+    display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: flex-start;
+    position: relative; transition: border-color .15s;
+  }
+  .wishlist-shelf.drag-over { border-color: #111; }
+  .wishlist-empty {
+    width: 100%; text-align: center; color: #ccc; font-size: 0.85rem;
+    padding: 2rem 0; pointer-events: none;
+  }
+
+  /* Wishlist book chip */
+  .wish-book {
+    display: flex; flex-direction: column; align-items: center;
+    width: 80px; position: relative;
+  }
+  .wish-book-cover {
+    width: 80px; height: 112px; border-radius: 4px;
+    background: linear-gradient(135deg, #2d4a3e, #3d6b5a);
+    background-size: cover; background-position: center top;
+    box-shadow: 2px 3px 8px rgba(0,0,0,.15);
+    position: relative;
+  }
+  .wish-remove {
+    position: absolute; top: -6px; right: -6px;
+    width: 18px; height: 18px; border-radius: 50%;
+    background: #111; color: #fff; border: none; cursor: pointer;
+    font-size: 10px; line-height: 18px; text-align: center;
+    opacity: 0; transition: opacity .15s;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .wish-book:hover .wish-remove { opacity: 1; }
+  .wish-book-title {
+    font-size: 0.65rem; color: #888; margin-top: 0.35rem; text-align: center;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; width: 80px;
+  }
+
+  /* ── Quick stats ── */
+  .stats-strip {
+    display: grid; grid-template-columns: repeat(3, 1fr);
+    gap: 1px; background: #e5e3de; border: 1px solid #e5e3de;
+    border-radius: 6px; overflow: hidden; margin-bottom: 2.5rem;
+  }
+  .stat-cell { background: #fff; padding: 1rem 1.25rem; }
+  .stat-cell .label { font-size: 0.68rem; color: #aaa; text-transform: uppercase; letter-spacing: .06em; margin-bottom: 0.3rem; }
+  .stat-cell .value { font-size: 1.7rem; color: #111; line-height: 1; }
+
+  /* ── Read badge on shelf cover ── */
+  .read-badge {
+    position: absolute; bottom: 4px; left: 4px;
+    font-size: 0.6rem; background: rgba(0,0,0,.55); color: #fff;
+    padding: 1px 5px; border-radius: 3px; backdrop-filter: blur(2px);
+  }
+  .gut-badge {
+    position: absolute; top: 4px; right: 4px;
+    font-size: 0.58rem; background: rgba(17,17,17,.7); color: #fff;
+    padding: 1px 4px; border-radius: 3px;
+  }
+</style>
+
+<h1 class="home-greeting" id="greeting">Welcome back</h1>
+<p class="home-sub" id="membership-status">—</p>
+
+<!-- Quick stats -->
+<div class="stats-strip">
+  <div class="stat-cell"><div class="label">Book on Loan</div><div class="value" id="s-issued">—</div></div>
+  <div class="stat-cell"><div class="label">Overdue Fine</div><div class="value" id="s-fines">—</div></div>
+  <div class="stat-cell"><div class="label">Membership Expires</div><div class="value" id="s-expiry" style="font-size:1.2rem;">—</div></div>
 </div>
 
-<!-- Summary cards -->
-<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:1px;background:#e5e3de;border:1px solid #e5e3de;border-radius:6px;overflow:hidden;margin-bottom:2rem;">
-  <div style="background:#fff;padding:1.25rem 1.5rem;">
-    <p style="font-size:0.7rem;color:#888;letter-spacing:0.06em;text-transform:uppercase;margin-bottom:0.4rem;">Book on Loan</p>
-    <p id="s-issued" style="font-size:2rem;color:#111;">—</p>
+<!-- ── Book Shelf by Category ── -->
+<div class="shelf-section">
+  <div class="shelf-header">
+    <div class="shelf-category" id="cat-name">—</div>
+    <div class="shelf-nav">
+      <div class="cat-dots" id="cat-dots"></div>
+      <button class="shelf-nav-btn" id="cat-prev" onclick="shiftCat(-1)">‹</button>
+      <button class="shelf-nav-btn" id="cat-next" onclick="shiftCat(1)">›</button>
+    </div>
   </div>
-  <div style="background:#fff;padding:1.25rem 1.5rem;">
-    <p style="font-size:0.7rem;color:#888;letter-spacing:0.06em;text-transform:uppercase;margin-bottom:0.4rem;">Overdue Fine</p>
-    <p id="s-fines" style="font-size:2rem;color:#111;">—</p>
-  </div>
-  <div style="background:#fff;padding:1.25rem 1.5rem;">
-    <p style="font-size:0.7rem;color:#888;letter-spacing:0.06em;text-transform:uppercase;margin-bottom:0.4rem;">Membership Expires</p>
-    <p id="s-expiry" style="font-size:1.4rem;color:#111;">—</p>
+  <div class="shelf-rail" id="shelf-rail">
+    <div style="color:#ccc;font-size:0.85rem;padding:2rem 0;text-align:center;grid-column:1/-1;">Loading books…</div>
   </div>
 </div>
 
-<!-- Current Issue -->
-<div style="margin-bottom:0.6rem;display:flex;align-items:baseline;justify-content:space-between;">
-  <h2 style="font-size:1.1rem;color:#111;">Currently Borrowed</h2>
-</div>
-<div class="card" style="margin-bottom:2rem;">
-  <div id="current-issue" style="padding:1.25rem;font-size:0.875rem;color:#888;">Loading…</div>
+<!-- ── My Wishlist ── -->
+<div class="wishlist-section">
+  <div class="wishlist-title">
+    My Wishlist <span class="wishlist-count" id="wish-count">0</span>
+  </div>
+  <div class="wishlist-shelf" id="wishlist-shelf"
+       ondragover="wishDragOver(event)" ondragleave="wishDragLeave(event)" ondrop="wishDrop(event)">
+    <div class="wishlist-drop-hint"></div>
+    <div class="wishlist-empty" id="wish-empty">Drag books here from the shelf above ↑</div>
+  </div>
 </div>
 
-<!-- Waitlist -->
-<div style="margin-bottom:0.6rem;">
-  <h2 style="font-size:1.1rem;color:#111;">My Waitlist</h2>
-</div>
-<div class="card">
-  <div id="waitlist" style="padding:1.25rem;font-size:0.875rem;color:#888;">Loading…</div>
-</div>
 {% endblock %}
 
 {% block scripts %}
 <script>
-const TH = t => `<th style="text-align:left;padding:0 0 0.5rem;font-weight:500;color:#555;font-size:0.72rem;letter-spacing:0.04em;text-transform:uppercase;">${t}</th>`;
+// ── State ────────────────────────────────────────────────────────────
+let _cats = [];      // [{name, books:[{id, title, author, gutenberg_id, available_copies}]}]
+let _catIdx = 0;
+let _wishlist = [];  // [{id, title, author, gutenberg_id}]
+const WISH_KEY = 'librify_wishlist_v1';
 
+// ── Boot ─────────────────────────────────────────────────────────────
 async function loadHome() {
-  const [profile, issues, fines, waitlist] = await Promise.all([
+  const [profile, issues, fines, gutRes] = await Promise.all([
     papi('/api/profile'),
     papi('/api/my-issues'),
     papi('/api/my-fines'),
-    papi('/api/my-waitlist')
+    fetch('/portal/api/gutenberg-all').then(r => r.json()).catch(() => [])
   ]);
 
   // Greeting
-  document.getElementById('greeting').textContent = 'Welcome back, ' + profile.first_name;
+  document.getElementById('greeting').textContent = 'Welcome back, ' + (profile.first_name || 'Reader');
   const expiry = new Date(profile.membership_expiry);
-  const today = new Date();
+  const today  = new Date();
   const daysLeft = Math.ceil((expiry - today) / 86400000);
-  const expiryStr = profile.membership_expiry;
   document.getElementById('membership-status').textContent =
-    profile.status + ' member · ' + (daysLeft > 0 ? daysLeft + ' days remaining' : 'Expired');
-  document.getElementById('s-expiry').textContent = expiryStr;
+    (profile.status || 'Active') + ' member · ' + (daysLeft > 0 ? daysLeft + ' days remaining' : 'Membership expired');
+  document.getElementById('s-expiry').textContent = profile.membership_expiry || '—';
+  document.getElementById('s-issued').textContent = issues.length || '—';
+  const unpaid = fines.filter(f => f.status === 'Unpaid').reduce((s,f) => s + f.amount, 0);
+  document.getElementById('s-fines').textContent = unpaid > 0 ? '₹' + unpaid.toFixed(0) : '—';
 
-  // Stats
-  document.getElementById('s-issued').textContent = issues.length;
-  const unpaid = fines.filter(f=>f.status==='Overdue'||f.status==='Unpaid').reduce((s,f)=>s+f.amount,0);
-  document.getElementById('s-fines').textContent = unpaid > 0 ? 'Rs ' + unpaid.toFixed(0) : '—';
-
-  // Current issue
-  if (!issues.length) {
-    document.getElementById('current-issue').innerHTML =
-      '<p style="text-align:center;color:#aaa;padding:1.5rem 0;">No books currently borrowed. <a href="/portal/catalogue" style="color:#555;">Browse catalogue →</a></p>';
-  } else {
-    const i = issues[0];
-    const overdue = i.is_overdue;
-    document.getElementById('current-issue').innerHTML = `
-      <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:1rem;">
-        <div>
-          <p style="font-size:1.05rem;font-weight:500;color:#111;margin-bottom:0.2rem;">${i.title}</p>
-          <p style="font-size:0.85rem;color:#888;">${i.author}</p>
-          <p style="font-size:0.82rem;margin-top:0.75rem;color:${overdue?'#b91c1c':'#555'};">
-            ${overdue
-              ? `<strong>Overdue by ${i.days_overdue} day${i.days_overdue!==1?'s':''}.</strong> Return immediately — fine accruing.`
-              : `Due <strong>${i.due_date}</strong>`}
-          </p>
-        </div>
-        <div style="text-align:right;flex-shrink:0;">
-          <p style="font-size:0.75rem;color:#aaa;">Issued</p>
-          <p style="font-size:0.875rem;color:#555;">${i.issue_date}</p>
-        </div>
-      </div>`;
-  }
-
-  // Waitlist
-  if (!waitlist.length) {
-    document.getElementById('waitlist').innerHTML = '<p style="text-align:center;color:#aaa;padding:1rem 0;">You are not on any waitlist.</p>';
-  } else {
-    document.getElementById('waitlist').innerHTML = `
-      <table style="width:100%;border-collapse:collapse;font-size:0.875rem;">
-        <thead><tr style="border-bottom:1px solid #e5e3de;">${['Book','Author','Requested','Available','Status'].map(TH).join('')}</tr></thead>
-        <tbody>${waitlist.map(w=>`
-          <tr style="border-bottom:1px solid #f0ede8;">
-            <td style="padding:0.6rem 0;color:#111;">${w.title}</td>
-            <td style="padding:0.6rem 0;color:#888;">${w.author}</td>
-            <td style="padding:0.6rem 0;color:#aaa;font-size:0.82rem;">${w.requested_date}</td>
-            <td style="padding:0.6rem 0;color:${w.available_copies>0?'#111':'#bbb'};">${w.available_copies}</td>
-            <td style="padding:0.6rem 0;color:#888;font-size:0.82rem;">${w.status}</td>
-          </tr>`).join('')}
-        </tbody>
-      </table>`;
-  }
+  // Build category groups (all books, not just Gutenberg)
+  buildCategories(gutRes);
+  loadWishlist();
 }
+
+function buildCategories(books) {
+  // Group by category_name
+  const map = {};
+  (books || []).forEach(b => {
+    const cat = b.category_name || 'General';
+    if (!map[cat]) map[cat] = [];
+    map[cat].push(b);
+  });
+  _cats = Object.entries(map)
+    .map(([name, books]) => ({ name, books }))
+    .sort((a,b) => b.books.length - a.books.length);
+
+  if (!_cats.length) {
+    document.getElementById('shelf-rail').innerHTML =
+      '<div style="color:#ccc;font-size:0.85rem;padding:2rem;text-align:center;grid-column:1/-1;">No books in catalogue yet.</div>';
+    return;
+  }
+
+  // Build dots
+  const dots = document.getElementById('cat-dots');
+  _cats.forEach((c, i) => {
+    const d = document.createElement('div');
+    d.className = 'cat-dot' + (i === 0 ? ' active' : '');
+    d.onclick = () => goToCat(i);
+    dots.appendChild(d);
+  });
+
+  renderShelf(0);
+}
+
+function shiftCat(delta) {
+  goToCat((_catIdx + delta + _cats.length) % _cats.length);
+}
+
+function goToCat(idx) {
+  _catIdx = idx;
+  // Dots
+  document.querySelectorAll('.cat-dot').forEach((d,i) => d.classList.toggle('active', i === idx));
+  // Nav buttons
+  document.getElementById('cat-prev').disabled = false;
+  document.getElementById('cat-next').disabled = false;
+  renderShelf(idx);
+}
+
+function renderShelf(idx) {
+  const cat = _cats[idx];
+  // Animate category name
+  const nameEl = document.getElementById('cat-name');
+  nameEl.style.opacity = '0';
+  setTimeout(() => { nameEl.textContent = cat.name; nameEl.style.opacity = '1'; }, 120);
+
+  const rail = document.getElementById('shelf-rail');
+  const show = cat.books.slice(0, 3);
+  const bookmarks = getAllBookmarks();
+
+  rail.innerHTML = show.map(b => {
+    const gid  = b.gutenberg_id;
+    const coverSrc = gid ? `https://www.gutenberg.org/cache/epub/${gid}/pg${gid}.cover.medium.jpg` : '';
+    const coverStyle = coverSrc ? `background-image:url('${coverSrc}')` : '';
+    const bm = bookmarks[b.id];
+    const pct = bm && bm.totalPages ? Math.round((bm.page+1)/bm.totalPages*100) : null;
+    const readerHref = gid ? `/portal/reader/${b.id}?gid=${gid}` : `/portal/catalogue`;
+    return `<div class="shelf-book" draggable="true"
+        data-id="${b.id}" data-title="${escAttr(b.title)}"
+        data-author="${escAttr(b.author)}" data-gid="${gid||''}"
+        ondragstart="bookDragStart(event)" ondragend="bookDragEnd(event)">
+      <div class="shelf-book-cover" id="sc-${b.id}" style="${coverStyle}">
+        ${gid ? `<span class="gut-badge">Free</span>` : ''}
+        ${pct !== null ? `<span class="read-badge">${pct >= 100 ? '✓' : pct + '%'}</span>` : ''}
+      </div>
+      <div class="shelf-book-title">${esc(b.title)}</div>
+    </div>`;
+  }).join('');
+
+  // Fix placeholder covers
+  show.forEach(b => {
+    if (!b.gutenberg_id) return;
+    const img = new Image();
+    img.onload = () => {
+      if (img.naturalWidth <= 10) {
+        const el = document.getElementById(`sc-${b.id}`);
+        if (el) el.style.backgroundImage = 'none';
+      }
+    };
+    img.src = `https://www.gutenberg.org/cache/epub/${b.gutenberg_id}/pg${b.gutenberg_id}.cover.medium.jpg`;
+  });
+
+  // Click to open book (if not starting a drag)
+  rail.querySelectorAll('.shelf-book').forEach(el => {
+    el.addEventListener('click', e => {
+      if (el._wasDragged) return;
+      const gid = el.dataset.gid;
+      const id  = el.dataset.id;
+      if (gid) window.location.href = `/portal/reader/${id}?gid=${gid}`;
+      else window.location.href = `/portal/ebooks`;
+    });
+  });
+}
+
+// ── Drag from shelf ───────────────────────────────────────────────────
+let _dragData = null;
+function bookDragStart(e) {
+  e.currentTarget._wasDragged = false;
+  _dragData = {
+    id:     e.currentTarget.dataset.id,
+    title:  e.currentTarget.dataset.title,
+    author: e.currentTarget.dataset.author,
+    gid:    e.currentTarget.dataset.gid,
+  };
+  e.currentTarget.classList.add('dragging');
+  e.dataTransfer.effectAllowed = 'copy';
+  e.dataTransfer.setData('text/plain', _dragData.id);
+}
+function bookDragEnd(e) {
+  e.currentTarget.classList.remove('dragging');
+  e.currentTarget._wasDragged = true;
+  setTimeout(() => { e.currentTarget._wasDragged = false; }, 200);
+}
+
+// ── Drop on wishlist ──────────────────────────────────────────────────
+function wishDragOver(e) {
+  e.preventDefault();
+  e.dataTransfer.dropEffect = 'copy';
+  document.getElementById('wishlist-shelf').classList.add('drag-over');
+}
+function wishDragLeave(e) {
+  document.getElementById('wishlist-shelf').classList.remove('drag-over');
+}
+function wishDrop(e) {
+  e.preventDefault();
+  document.getElementById('wishlist-shelf').classList.remove('drag-over');
+  if (!_dragData) return;
+  // Avoid duplicate
+  if (_wishlist.find(w => w.id === _dragData.id)) return;
+  _wishlist.push({ ..._dragData });
+  saveWishlist();
+  renderWishlist();
+}
+
+// ── Wishlist CRUD ─────────────────────────────────────────────────────
+function loadWishlist() {
+  try { _wishlist = JSON.parse(localStorage.getItem(WISH_KEY)) || []; } catch(e) { _wishlist = []; }
+  renderWishlist();
+}
+function saveWishlist() {
+  localStorage.setItem(WISH_KEY, JSON.stringify(_wishlist));
+}
+function removeWish(id) {
+  _wishlist = _wishlist.filter(w => w.id !== id);
+  saveWishlist();
+  renderWishlist();
+}
+function renderWishlist() {
+  const shelf = document.getElementById('wishlist-shelf');
+  const empty = document.getElementById('wish-empty');
+  document.getElementById('wish-count').textContent = _wishlist.length;
+
+  // Remove existing wish-book chips (keep drop-hint and empty msg)
+  shelf.querySelectorAll('.wish-book').forEach(el => el.remove());
+
+  if (!_wishlist.length) {
+    empty.style.display = '';
+    return;
+  }
+  empty.style.display = 'none';
+
+  _wishlist.forEach(w => {
+    const gid = w.gid;
+    const coverSrc = gid ? `https://www.gutenberg.org/cache/epub/${gid}/pg${gid}.cover.medium.jpg` : '';
+    const div = document.createElement('div');
+    div.className = 'wish-book';
+    div.innerHTML = `
+      <div class="wish-book-cover" id="wc-${w.id}" ${coverSrc ? `style="background-image:url('${coverSrc}')"` : ''}>
+        <button class="wish-remove" onclick="removeWish('${w.id}')" title="Remove">✕</button>
+      </div>
+      <div class="wish-book-title">${esc(w.title)}</div>`;
+
+    // Click to open
+    div.querySelector('.wish-book-cover').addEventListener('click', (e) => {
+      if (e.target.classList.contains('wish-remove')) return;
+      if (gid) window.location.href = `/portal/reader/${w.id}?gid=${gid}`;
+      else     window.location.href = `/portal/ebooks`;
+    });
+    shelf.appendChild(div);
+
+    // Placeholder check
+    if (gid) {
+      const img = new Image();
+      img.onload = () => {
+        if (img.naturalWidth <= 10) {
+          const el = document.getElementById(`wc-${w.id}`);
+          if (el) el.style.backgroundImage = 'none';
+        }
+      };
+      img.src = coverSrc;
+    }
+  });
+}
+
+// ── Helpers ───────────────────────────────────────────────────────────
+function getAllBookmarks() {
+  const out = {};
+  for (let i = 0; i < localStorage.length; i++) {
+    const k = localStorage.key(i);
+    if (!k.startsWith('librify_bm_')) continue;
+    try {
+      const bm = JSON.parse(localStorage.getItem(k));
+      const id = k.replace('librify_bm_', '');
+      out[id] = bm;
+    } catch(e) {}
+  }
+  return out;
+}
+function esc(s) { return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+function escAttr(s) { return String(s||'').replace(/"/g,'&quot;'); }
 
 loadHome();
 </script>

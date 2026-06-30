@@ -9,6 +9,10 @@ from datetime import date, timedelta
 
 api_bp = Blueprint('api', __name__, url_prefix='/api')
 
+def _uid():
+    """Return current user_id; fall back to 1 when auth is bypassed."""
+    return session.get('user_id', 1)
+
 # ── Public ──────────────────────────────────────────────────────
 
 @api_bp.route('/books')
@@ -160,7 +164,7 @@ def add_member():
     try:
         code = member_service.add_member(data)
         user_repository.log_action(
-            session['user_id'], 'ADD_MEMBER', 'member', None,
+            _uid(), 'ADD_MEMBER', 'member', None,
             f"Enrolled {data['first_name']} {data['last_name']} as {code}"
         )
         return jsonify({'member_code': code, 'message': 'Member enrolled'}), 201
@@ -192,7 +196,7 @@ def update_member(member_id):
         (phone, email, member_id)
     )
     db.commit()
-    user_repository.log_action(session['user_id'], 'UPDATE_MEMBER', 'member', member_id)
+    user_repository.log_action(_uid(), 'UPDATE_MEMBER', 'member', member_id)
     return jsonify({'message': 'Member updated'})
 
 
@@ -205,7 +209,7 @@ def suspend_member(member_id):
     db = get_db()
     db.execute("UPDATE members SET status = 'Suspended' WHERE id = ?", (member_id,))
     db.commit()
-    user_repository.log_action(session['user_id'], 'SUSPEND_MEMBER', 'member', member_id)
+    user_repository.log_action(_uid(), 'SUSPEND_MEMBER', 'member', member_id)
     return jsonify({'message': 'Member suspended'})
 
 
@@ -218,7 +222,7 @@ def reinstate_member(member_id):
     db = get_db()
     db.execute("UPDATE members SET status = 'Active' WHERE id = ?", (member_id,))
     db.commit()
-    user_repository.log_action(session['user_id'], 'REINSTATE_MEMBER', 'member', member_id)
+    user_repository.log_action(_uid(), 'REINSTATE_MEMBER', 'member', member_id)
     return jsonify({'message': 'Member reinstated'})
 
 
@@ -244,7 +248,7 @@ def renew_membership(member_id):
     )
     db.commit()
     user_repository.log_action(
-        session['user_id'], 'RENEW_MEMBERSHIP', 'member', member_id,
+        _uid(), 'RENEW_MEMBERSHIP', 'member', member_id,
         f"New expiry: {new_expiry.isoformat()}"
     )
     return jsonify({'message': 'Membership renewed', 'new_expiry': new_expiry.isoformat()})
@@ -297,7 +301,7 @@ def add_book():
             edition=data.get('edition', '')
         )
         user_repository.log_action(
-            session['user_id'], 'ADD_BOOK', 'book', None,
+            _uid(), 'ADD_BOOK', 'book', None,
             f"ISBN: {data['isbn']}, Title: {data['title']}"
         )
         return jsonify({'message': 'Book inscribed in the registry'}), 201
@@ -337,10 +341,10 @@ def issue_book():
         circulation_service.issue_book(
             copy_id=data['copy_id'],
             member_id=data['member_id'],
-            issued_by=session['user_id']
+            issued_by=_uid()
         )
         user_repository.log_action(
-            session['user_id'], 'ISSUE_BOOK', 'copy', data['copy_id'],
+            _uid(), 'ISSUE_BOOK', 'copy', data['copy_id'],
             f"Member ID: {data['member_id']}"
         )
         return jsonify({'message': 'Book issued successfully'})
@@ -364,12 +368,12 @@ def return_book():
         result = circulation_service.return_book(
             issue_id=data['issue_id'],
             condition_at_return=condition,
-            processed_by=session['user_id'],
+            processed_by=_uid(),
             notes=data.get('notes', ''),
             fine_collected=fine_collected
         )
         user_repository.log_action(
-            session['user_id'], 'RETURN_BOOK', 'issue', data['issue_id'],
+            _uid(), 'RETURN_BOOK', 'issue', data['issue_id'],
             f"Condition: {condition}, Fine: {result['total_fine']}, Collected: {fine_collected}"
         )
         return jsonify({'message': 'Book returned to the shelf', **result})
@@ -382,6 +386,9 @@ def return_book():
             'total_fine': e.total_fine,
             'days_overdue': e.days_overdue,
             'due_date': e.due_date,
+            'prior_fines': e.prior_fines,
+            'prior_total': e.prior_total,
+            'grand_total': e.grand_total,
         }), 402
     except ValueError as e:
         return jsonify({'error': str(e)}), 400
@@ -418,8 +425,8 @@ def pay_fine(fine_id):
         return jsonify({'error': 'Fine not found'}), 404
     if fine['status'] == 'Paid':
         return jsonify({'error': 'Fine already paid'}), 400
-    circulation_repository.mark_fine_paid(fine_id, session['user_id'])
-    user_repository.log_action(session['user_id'], 'PAY_FINE', 'fine', fine_id)
+    circulation_repository.mark_fine_paid(fine_id, _uid())
+    user_repository.log_action(_uid(), 'PAY_FINE', 'fine', fine_id)
     return jsonify({'message': 'Fine settled'})
 
 
@@ -467,9 +474,9 @@ def donate():
     if err:
         return err
     try:
-        acquisition_service.donate_book(form_data=data, received_by=session['user_id'])
+        acquisition_service.donate_book(form_data=data, received_by=_uid())
         user_repository.log_action(
-            session['user_id'], 'DONATE_BOOK', details=f"Donor: {data['donor_name']}"
+            _uid(), 'DONATE_BOOK', details=f"Donor: {data['donor_name']}"
         )
         return jsonify({'message': 'Donation recorded in the annals'})
     except Exception as e:
@@ -489,12 +496,12 @@ def purchase():
             vendor_name=data['vendor_name'],
             cost=data.get('cost', 0),
             invoice_number=data.get('invoice_number', ''),
-            purchased_by=session['user_id'],
+            purchased_by=_uid(),
             condition=data.get('condition', 'Good'),
             location=data.get('location', '')
         )
         user_repository.log_action(
-            session['user_id'], 'PURCHASE_BOOK', 'book', data['book_id'],
+            _uid(), 'PURCHASE_BOOK', 'book', data['book_id'],
             f"Vendor: {data['vendor_name']}, Cost: {data.get('cost', 0)}"
         )
         return jsonify({'message': 'Purchase recorded'})
@@ -513,11 +520,11 @@ def discard():
         acquisition_service.discard_book(
             book_id=data['book_id'],
             reason=data['reason'],
-            authorised_by=session['user_id'],
+            authorised_by=_uid(),
             notes=data.get('notes', '')
         )
         user_repository.log_action(
-            session['user_id'], 'DISCARD_BOOK', 'book', data['book_id'],
+            _uid(), 'DISCARD_BOOK', 'book', data['book_id'],
             f"Reason: {data['reason']}"
         )
         return jsonify({'message': 'One copy removed from the collection'})

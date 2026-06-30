@@ -46,13 +46,15 @@
     </div>
     <button id="return-btn" onclick="returnBook(false)" style="width:100%;padding:0.5rem;background:#111;color:#fff;border:none;border-radius:4px;font-size:0.875rem;cursor:pointer;font-family:'EB Garamond',Georgia,serif;">Return</button>
 
-    <!-- Fine confirmation panel (shown when fine is due) -->
-    <div id="fine-confirm" style="display:none; margin-top:0.75rem; border:1px solid #d1cfc9; border-radius:4px; padding:0.875rem; background:#fafaf8;">
-      <p style="font-size:0.75rem; letter-spacing:0.05em; text-transform:uppercase; color:#555; margin-bottom:0.6rem;">Fine Due — Collect Before Return</p>
-      <div id="fine-breakdown" style="font-size:0.875rem; color:#333; margin-bottom:0.75rem;"></div>
+    <!-- Fine confirmation panel (shown when any fine is due) -->
+    <div id="fine-confirm" style="display:none; margin-top:0.75rem; border:1px solid #f5c2b0; border-radius:4px; padding:0.875rem; background:#fff8f6;">
+      <p style="font-size:0.72rem; letter-spacing:0.05em; text-transform:uppercase; color:#b91c1c; margin-bottom:0.75rem; font-weight:600;">
+        ⚠ Outstanding Fines — Must Be Cleared Before Return
+      </p>
+      <div id="fine-breakdown" style="font-size:0.875rem; color:#333; margin-bottom:0.75rem; line-height:1.7;"></div>
       <div style="display:flex; gap:0.5rem;">
-        <button onclick="returnBook(true)" style="flex:1;padding:0.45rem;background:#111;color:#fff;border:none;border-radius:4px;font-size:0.875rem;cursor:pointer;font-family:'EB Garamond',Georgia,serif;">
-          Fine Collected — Complete Return
+        <button onclick="returnBook(true)" style="flex:1;padding:0.45rem;background:#b91c1c;color:#fff;border:none;border-radius:4px;font-size:0.875rem;cursor:pointer;font-family:'EB Garamond',Georgia,serif;">
+          Collect All &amp; Complete Return
         </button>
         <button onclick="cancelFineConfirm()" style="padding:0.45rem 0.75rem;background:#fff;color:#555;border:1px solid #d1cfc9;border-radius:4px;font-size:0.875rem;cursor:pointer;font-family:'EB Garamond',Georgia,serif;">
           Cancel
@@ -122,12 +124,29 @@ async function returnBook(fineCollected = false) {
     finePanel.style.display = 'block';
     document.getElementById('return-btn').style.display = 'none';
     const rows = [];
-    if (data.days_overdue > 0)
-      rows.push(`Overdue ${data.days_overdue} day${data.days_overdue !== 1 ? 's' : ''} (due ${data.due_date}) &mdash; Rs ${data.overdue_fine}`);
-    if (data.damage_fine > 0)
-      rows.push(`Damage fine &mdash; Rs ${data.damage_fine}`);
-    rows.push(`<strong>Total due: Rs ${data.total_fine}</strong>`);
-    document.getElementById('fine-breakdown').innerHTML = rows.join('<br style="margin-bottom:0.25rem">');
+
+    // Prior unpaid fines from previous loans
+    if (data.prior_fines && data.prior_fines.length) {
+      rows.push(`<span style="font-size:0.72rem;text-transform:uppercase;letter-spacing:.05em;color:#888;">Previous Unpaid Fines</span>`);
+      data.prior_fines.forEach(f => {
+        rows.push(`&nbsp;&nbsp;${f.fine_type} fine on <em>${f.title}</em> &mdash; <strong>₹${f.amount}</strong>`);
+      });
+      rows.push(`&nbsp;&nbsp;Subtotal: ₹${data.prior_total}`);
+      rows.push(`<hr style="border:none;border-top:1px solid #e5e3de;margin:0.4rem 0;">`);
+    }
+
+    // Current return fines
+    if (data.days_overdue > 0 || data.damage_fine > 0) {
+      rows.push(`<span style="font-size:0.72rem;text-transform:uppercase;letter-spacing:.05em;color:#888;">This Return</span>`);
+      if (data.days_overdue > 0)
+        rows.push(`&nbsp;&nbsp;Overdue ${data.days_overdue} day${data.days_overdue !== 1 ? 's' : ''} (due ${data.due_date}) &mdash; <strong>₹${data.overdue_fine}</strong>`);
+      if (data.damage_fine > 0)
+        rows.push(`&nbsp;&nbsp;Damage fine &mdash; <strong>₹${data.damage_fine}</strong>`);
+      rows.push(`<hr style="border:none;border-top:1px solid #e5e3de;margin:0.4rem 0;">`);
+    }
+
+    rows.push(`<strong>Grand Total Due: ₹${data.grand_total}</strong>`);
+    document.getElementById('fine-breakdown').innerHTML = rows.join('<br>');
     return;
   }
 
@@ -142,8 +161,8 @@ async function returnBook(fineCollected = false) {
 
   el.style.display = 'block'; el.style.background = '#f0fdf4'; el.style.color = '#166534';
   el.textContent = data.total_fine > 0
-    ? `Returned. Rs ${data.total_fine} fine ${fineCollected ? 'collected and recorded.' : 'recorded.'}`
-    : 'Returned. No fine.';
+    ? `Returned. ₹${data.total_fine} collected and all fines cleared.`
+    : 'Returned. No fines outstanding.';
   document.getElementById('return-issue-id').value = '';
   document.getElementById('return-notes').value = '';
   loadActive();
