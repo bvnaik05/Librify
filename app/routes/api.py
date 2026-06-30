@@ -9,6 +9,12 @@ from datetime import date, timedelta
 
 api_bp = Blueprint('api', __name__, url_prefix='/api')
 
+@api_bp.errorhandler(Exception)
+def handle_error(e):
+    import traceback
+    traceback.print_exc()
+    return jsonify({'error': str(e)}), 500
+
 def _uid():
     """Return current user_id; fall back to 1 when auth is bypassed."""
     return session.get('user_id', 1)
@@ -399,11 +405,15 @@ def return_book():
 def get_fines():
     status = request.args.get('status', 'Unpaid')  # Unpaid | Paid | All
     db = get_db()
-    where = '' if status == 'All' else f"AND f.status = '{status}'"
+    allowed = {'Unpaid', 'Paid', 'All'}
+    if status not in allowed:
+        status = 'All'
+    where = '' if status == 'All' else 'AND f.status = ?'
+    params = () if status == 'All' else (status,)
     fines = db.execute(f'''
         SELECT f.id, f.amount, f.fine_type, f.status, f.paid_date,
                m.first_name, m.last_name, m.member_code,
-               b.title, br.return_date
+               b.title, bi.issue_date, bi.due_date, br.return_date
         FROM fines f
         JOIN members m ON f.member_id = m.id
         JOIN book_returns br ON f.return_id = br.id
@@ -412,7 +422,7 @@ def get_fines():
         JOIN books b ON c.book_id = b.id
         WHERE 1=1 {where}
         ORDER BY br.return_date DESC
-    ''').fetchall()
+    ''', params).fetchall()
     return jsonify([dict(f) for f in fines])
 
 
