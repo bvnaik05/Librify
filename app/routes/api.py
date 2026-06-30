@@ -6,6 +6,8 @@ from app.services.circulation_service import OverdueFineRequired
 from app.database import get_db
 from app.utils import api_login_required, admin_required, require_fields, validate_enum
 from datetime import date, timedelta
+import urllib.request
+import json as _json
 
 api_bp = Blueprint('api', __name__, url_prefix='/api')
 
@@ -38,6 +40,74 @@ def get_books():
             ORDER BY c.name, b.title
         ''').fetchall()
     return jsonify([dict(b) for b in books])
+
+
+@api_bp.route('/books/isbn-lookup')
+def isbn_lookup():
+    isbn = request.args.get('isbn', '').strip().replace('-', '').replace(' ', '')
+    if not isbn:
+        return jsonify({'error': 'ISBN is required'}), 400
+
+    # Check if book already exists in our database
+    db = get_db()
+    existing = db.execute(
+        'SELECT id, title, author, total_copies FROM books WHERE isbn = ?', (isbn,)
+    ).fetchone()
+    if existing:
+        return jsonify({
+            'exists': True,
+            'book_id': existing['id'],
+            'title': existing['title'],
+            'author': existing['author'],
+            'total_copies': existing['total_copies'],
+        })
+
+    # Fetch from Open Library
+    try:
+        url = f'https://openlibrary.org/search.json?q=isbn:{isbn}&fields=title,author_name,publisher,first_publish_year,subject,number_of_pages_median,edition_count'
+        req = urllib.request.Request(url, headers={'User-Agent': 'Librify/1.0'})
+        with urllib.request.urlopen(req, timeout=8) as resp:
+            data = _json.loads(resp.read().decode())
+    except Exception as e:
+        return jsonify({'error': f'Could not reach Open Library: {str(e)}'}), 502
+
+    docs = data.get('docs', [])
+    if not docs:
+        return jsonify({'error': 'No book found for this ISBN'}), 404
+
+    doc = docs[0]
+    subjects = doc.get('subject', [])
+    # Pick first subject that looks like a genre (short, capitalised)
+    genre = next((s for s in subjects if len(s) < 40), subjects[0] if subjects else '')
+
+    result = {
+        'exists': False,
+        'isbn': isbn,
+        'title': doc.get('title', ''),
+        'author': ', '.join(doc.get('author_name', [])),
+        'publisher': (doc.get('publisher') or [''])[0],
+        'year': doc.get('first_publish_year'),
+        'subject': genre,
+        'cover_url': f'https://covers.openlibrary.org/b/isbn/{isbn}-M.jpg',
+    }
+    return jsonify(result)
+
+
+@api_bp.route('/publishers/find-or-create', methods=['POST'])
+@api_login_required
+def find_or_create_publisher():
+    data = request.get_json() or {}
+    name = (data.get('name') or '').strip()
+    if not name:
+        return jsonify({'error': 'name is required'}), 400
+    db = get_db()
+    row = db.execute('SELECT id FROM publishers WHERE name = ?', (name,)).fetchone()
+    if row:
+        return jsonify({'id': row['id']})
+    db.execute('INSERT INTO publishers (name) VALUES (?)', (name,))
+    db.commit()
+    row = db.execute('SELECT id FROM publishers WHERE name = ?', (name,)).fetchone()
+    return jsonify({'id': row['id']}), 201
 
 
 @api_bp.route('/books/search')

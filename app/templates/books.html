@@ -26,12 +26,41 @@
 
 <!-- Add Book Modal -->
 <div id="add-book-modal" class="modal-overlay hidden">
-  <div style="background:#fff;border-radius:6px;width:100%;max-width:420px;padding:2rem;">
-    <h2 style="font-size:1.2rem;margin-bottom:1.25rem;">Add New Book</h2>
-    <div id="add-book-form"></div>
-    <div style="display:flex;gap:0.5rem;justify-content:flex-end;margin-top:1.25rem;">
-      <button onclick="closeModal('add-book-modal')" style="padding:0.45rem 1rem;background:#f5f4f0;color:#333;border:1px solid #d1cfc9;border-radius:4px;font-size:0.875rem;cursor:pointer;font-family:'EB Garamond',Georgia,serif;">Cancel</button>
-      <button onclick="submitAddBook()" style="padding:0.45rem 1rem;background:#111;color:#fff;border:none;border-radius:4px;font-size:0.875rem;cursor:pointer;font-family:'EB Garamond',Georgia,serif;">Add Book</button>
+  <div style="background:#fff;border-radius:6px;width:100%;max-width:500px;padding:2rem;max-height:90vh;overflow-y:auto;">
+    <div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:1.25rem;">
+      <h2 style="font-size:1.2rem;">Add New Book</h2>
+      <button onclick="closeModal('add-book-modal')" style="background:none;border:none;cursor:pointer;color:#aaa;font-size:1.1rem;">✕</button>
+    </div>
+
+    <!-- Step 1: ISBN lookup -->
+    <div id="isbn-step">
+      <p style="font-size:0.82rem;color:#888;margin-bottom:0.85rem;">Enter the ISBN to automatically fetch book details from Open Library.</p>
+      <div style="display:flex;gap:0.5rem;align-items:center;">
+        <input id="b-isbn-lookup" type="text" placeholder="e.g. 9780451526533"
+          style="flex:1;padding:0.5rem 0.75rem;border:1px solid #d1cfc9;border-radius:4px;font-size:0.95rem;font-family:'EB Garamond',Georgia,serif;background:#fafaf8;outline:none;"
+          onkeydown="if(event.key==='Enter') lookupISBN()" />
+        <button onclick="lookupISBN()" id="lookup-btn"
+          style="padding:0.5rem 1rem;background:#111;color:#fff;border:none;border-radius:4px;font-size:0.875rem;cursor:pointer;font-family:'EB Garamond',Georgia,serif;white-space:nowrap;">
+          Look Up
+        </button>
+      </div>
+      <p id="lookup-status" style="font-size:0.82rem;margin-top:0.6rem;min-height:1.2em;color:#888;"></p>
+    </div>
+
+    <!-- Step 2: Book details form (hidden until lookup) -->
+    <div id="book-details-step" style="display:none;">
+      <!-- Cover + title summary -->
+      <div id="book-preview" style="display:flex;gap:1rem;align-items:flex-start;margin-bottom:1.1rem;padding:0.85rem;background:#fafaf8;border:1px solid #e5e3de;border-radius:6px;"></div>
+
+      <!-- Duplicate warning -->
+      <div id="duplicate-warning" style="display:none;padding:0.75rem;background:#fff8e6;border:1px solid #f0d080;border-radius:4px;margin-bottom:1rem;font-size:0.875rem;color:#7a5500;"></div>
+
+      <div id="add-book-form"></div>
+
+      <div style="display:flex;gap:0.5rem;justify-content:flex-end;margin-top:1.25rem;">
+        <button onclick="resetAddBook()" style="padding:0.45rem 1rem;background:#f5f4f0;color:#333;border:1px solid #d1cfc9;border-radius:4px;font-size:0.875rem;cursor:pointer;font-family:'EB Garamond',Georgia,serif;">← Back</button>
+        <button id="submit-add-btn" onclick="submitAddBook()" style="padding:0.45rem 1rem;background:#111;color:#fff;border:none;border-radius:4px;font-size:0.875rem;cursor:pointer;font-family:'EB Garamond',Georgia,serif;">Add Book</button>
+      </div>
     </div>
   </div>
 </div>
@@ -82,18 +111,6 @@ async function init() {
   buildCategoryCards(null);
   renderByCategory(_allBooks);
 
-  const opts = _categories.map(c=>`<option value="${c.id}">${c.name}</option>`).join('');
-  document.getElementById('add-book-form').innerHTML =
-    INP('ISBN *','b-isbn','978-0-000-00000-0') +
-    INP('Title *','b-title','Book title') +
-    INP('Author *','b-author','Author name') +
-    INP('Edition','b-edition','e.g. 3rd') +
-    `<div style="margin-bottom:0.75rem;">
-      <label style="display:block;font-size:0.75rem;color:#666;margin-bottom:0.25rem;">Category</label>
-      <select id="b-category" style="width:100%;padding:0.45rem 0.7rem;border:1px solid #d1cfc9;border-radius:4px;font-size:0.95rem;font-family:'EB Garamond',Georgia,serif;background:#fafaf8;">
-        <option value="">— None —</option>${opts}
-      </select>
-    </div>`;
 }
 
 // ── Category cards ────────────────────────────────────────────────
@@ -301,23 +318,151 @@ async function submitAddCopy() {
 }
 
 // ── Add Book ──────────────────────────────────────────────────────
-function openAddBook() { document.getElementById('add-book-modal').classList.remove('hidden'); }
+let _lookupResult = null; // stores the last ISBN lookup result
+
+function openAddBook() {
+  resetAddBook();
+  document.getElementById('add-book-modal').classList.remove('hidden');
+}
+
+function resetAddBook() {
+  _lookupResult = null;
+  document.getElementById('isbn-step').style.display = '';
+  document.getElementById('book-details-step').style.display = 'none';
+  document.getElementById('b-isbn-lookup').value = '';
+  document.getElementById('lookup-status').textContent = '';
+}
+
+async function lookupISBN() {
+  const isbn = document.getElementById('b-isbn-lookup').value.trim();
+  if (!isbn) { showToast('Enter an ISBN first', 'error'); return; }
+
+  const btn = document.getElementById('lookup-btn');
+  const status = document.getElementById('lookup-status');
+  btn.textContent = 'Looking up…';
+  btn.disabled = true;
+  status.textContent = '';
+
+  try {
+    const result = await api('/books/isbn-lookup?isbn=' + encodeURIComponent(isbn));
+    _lookupResult = result;
+    showBookDetailsStep(result);
+  } catch(e) {
+    status.textContent = e.message || 'Lookup failed.';
+  } finally {
+    btn.textContent = 'Look Up';
+    btn.disabled = false;
+  }
+}
+
+function showBookDetailsStep(result) {
+  document.getElementById('isbn-step').style.display = 'none';
+  document.getElementById('book-details-step').style.display = '';
+
+  // Cover preview
+  const coverHtml = result.cover_url
+    ? `<img src="${result.cover_url}" alt="cover"
+         onerror="this.style.display='none'"
+         style="width:60px;height:auto;border-radius:3px;flex-shrink:0;" />`
+    : '';
+  document.getElementById('book-preview').innerHTML = `
+    ${coverHtml}
+    <div>
+      <div style="font-weight:500;font-size:1rem;color:#111;">${result.title || '(title not found)'}</div>
+      <div style="font-size:0.82rem;color:#888;margin-top:0.2rem;">${result.author || ''}</div>
+      ${result.year ? `<div style="font-size:0.78rem;color:#bbb;margin-top:0.1rem;">${result.year}</div>` : ''}
+      <div style="font-size:0.75rem;color:#ccc;margin-top:0.3rem;">ISBN ${result.isbn || _lookupResult.isbn || ''}</div>
+    </div>`;
+
+  const dupWarn = document.getElementById('duplicate-warning');
+  const submitBtn = document.getElementById('submit-add-btn');
+
+  if (result.exists) {
+    dupWarn.style.display = '';
+    dupWarn.innerHTML = `<strong>This book is already in the catalogue.</strong> Submitting will add a new physical copy to the existing record (${result.total_copies} cop${result.total_copies===1?'y':'ies'} currently).`;
+    submitBtn.textContent = 'Add Copy';
+    // Hide form fields — no editing needed for duplicate
+    document.getElementById('add-book-form').innerHTML = '';
+  } else {
+    dupWarn.style.display = 'none';
+    submitBtn.textContent = 'Add Book';
+    buildBookForm(result);
+  }
+}
+
+function buildBookForm(data) {
+  const opts = _categories.map(c => {
+    // Auto-select category if subject matches a known category name
+    const selected = data.subject && c.name.toLowerCase().includes(data.subject.toLowerCase()) ? ' selected' : '';
+    return `<option value="${c.id}"${selected}>${c.name}</option>`;
+  }).join('');
+
+  document.getElementById('add-book-form').innerHTML =
+    INP('ISBN *', 'b-isbn', '978-0-000-00000-0') +
+    INP('Title *', 'b-title', 'Book title') +
+    INP('Author *', 'b-author', 'Author name') +
+    INP('Publisher', 'b-publisher', 'Publisher name') +
+    INP('Edition', 'b-edition', 'e.g. 3rd') +
+    `<div style="margin-bottom:0.75rem;">
+      <label style="display:block;font-size:0.75rem;color:#666;margin-bottom:0.25rem;">Category</label>
+      <select id="b-category" style="width:100%;padding:0.45rem 0.7rem;border:1px solid #d1cfc9;border-radius:4px;font-size:0.95rem;font-family:'EB Garamond',Georgia,serif;background:#fafaf8;">
+        <option value="">— None —</option>${opts}
+      </select>
+    </div>`;
+
+  // Fill fetched values
+  const isbn = _lookupResult.isbn || document.getElementById('b-isbn-lookup').value.trim();
+  document.getElementById('b-isbn').value = isbn;
+  document.getElementById('b-title').value = data.title || '';
+  document.getElementById('b-author').value = data.author || '';
+  document.getElementById('b-publisher').value = data.publisher || '';
+}
 
 async function submitAddBook() {
+  if (_lookupResult && _lookupResult.exists) {
+    // Duplicate: add a copy to existing book
+    try {
+      await api(`/books/${_lookupResult.book_id}/copies`, {
+        method: 'POST',
+        body: JSON.stringify({ condition: 'Good', location: '' })
+      });
+      closeModal('add-book-modal');
+      showToast('Copy added to existing book');
+      _allBooks = await api('/books');
+      buildCategoryCards(null);
+      renderByCategory(_allBooks);
+    } catch(e) { showToast(e.message, 'error'); }
+    return;
+  }
+
+  // New book: resolve or create publisher
+  const publisherName = (document.getElementById('b-publisher')?.value || '').trim();
+  let publisher_id = null;
+  if (publisherName) {
+    try {
+      const res = await api('/publishers/find-or-create', {
+        method: 'POST',
+        body: JSON.stringify({ name: publisherName })
+      });
+      publisher_id = res.id;
+    } catch(_) { /* publisher optional — ignore if endpoint missing */ }
+  }
+
   try {
-    await api('/books', { method:'POST', body: JSON.stringify({
-      isbn:     document.getElementById('b-isbn').value,
-      title:    document.getElementById('b-title').value,
-      author:   document.getElementById('b-author').value,
-      edition:  document.getElementById('b-edition').value,
-      category_id: document.getElementById('b-category').value || null
+    await api('/books', { method: 'POST', body: JSON.stringify({
+      isbn:         document.getElementById('b-isbn').value.trim(),
+      title:        document.getElementById('b-title').value.trim(),
+      author:       document.getElementById('b-author').value.trim(),
+      edition:      document.getElementById('b-edition').value.trim(),
+      category_id:  document.getElementById('b-category').value || null,
+      publisher_id
     })});
     closeModal('add-book-modal');
-    showToast('Book added');
+    showToast('Book inscribed in the registry');
     _allBooks = await api('/books');
     buildCategoryCards(null);
     renderByCategory(_allBooks);
-  } catch(e) { showToast(e.message,'error'); }
+  } catch(e) { showToast(e.message, 'error'); }
 }
 
 function closeModal(id) { document.getElementById(id).classList.add('hidden'); }
