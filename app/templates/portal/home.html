@@ -216,7 +216,7 @@ async function loadHome() {
   const daysLeft = Math.ceil((expiry - today) / 86400000);
   document.getElementById('membership-status').textContent =
     (profile.status || 'Active') + ' member · ' + (daysLeft > 0 ? daysLeft + ' days remaining' : 'Membership expired');
-  document.getElementById('s-expiry').textContent = profile.membership_expiry || '—';
+  document.getElementById('s-expiry').textContent = fmtDate(profile.membership_expiry) || '—';
   document.getElementById('s-issued').textContent = issues.length || '—';
   const unpaid = fines.filter(f => f.status === 'Unpaid').reduce((s,f) => s + f.amount, 0);
   document.getElementById('s-fines').textContent = unpaid > 0 ? '₹' + unpaid.toFixed(0) : '—';

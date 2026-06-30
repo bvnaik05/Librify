@@ -170,7 +170,7 @@ async function loadOverdue() {
         <tr style="border-bottom:1px solid #f0ede8;">
           <td style="padding:0.6rem 0;">${r.first_name} ${r.last_name}<br><span style="font-size:0.75rem;color:#aaa;">${r.member_code}</span></td>
           <td style="padding:0.6rem 0;color:#555;">${r.title}</td>
-          <td style="padding:0.6rem 0;color:#333;">${r.due_date}</td>
+          <td style="padding:0.6rem 0;color:#333;">${fmtDate(r.due_date)}</td>
           <td style="padding:0.6rem 0;font-weight:500;">${Math.floor(r.days_overdue)}</td>
         </tr>`).join('')}
       </tbody></table>`;
@@ -334,7 +334,7 @@ async function loadActiveIssues(memberId) {
     <div style="display:flex;align-items:center;justify-content:space-between;padding:0.6rem 0.75rem;border-bottom:1px solid #f0ede8;gap:0.75rem;">
       <div style="flex:1;min-width:0;">
         <p style="font-size:0.875rem;color:#111;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${i.title}</p>
-        <p style="font-size:0.75rem;color:${i.is_overdue?'#b91c1c':'#aaa'};margin-top:0.1rem;">Due ${i.due_date}${i.is_overdue?' · overdue':''}</p>
+        <p style="font-size:0.75rem;color:${i.is_overdue?'#b91c1c':'#aaa'};margin-top:0.1rem;">Due ${fmtDate(i.due_date)}${i.is_overdue?' · overdue':''}</p>
       </div>
       <div style="display:flex;gap:0.4rem;align-items:center;flex-shrink:0;">
         <select id="cond-${i.id}"

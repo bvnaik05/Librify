@@ -139,7 +139,7 @@ async function returnBook(fineCollected = false) {
     if (data.days_overdue > 0 || data.damage_fine > 0) {
       rows.push(`<span style="font-size:0.72rem;text-transform:uppercase;letter-spacing:.05em;color:#888;">This Return</span>`);
       if (data.days_overdue > 0)
-        rows.push(`&nbsp;&nbsp;Overdue ${data.days_overdue} day${data.days_overdue !== 1 ? 's' : ''} (due ${data.due_date}) &mdash; <strong>₹${data.overdue_fine}</strong>`);
+        rows.push(`&nbsp;&nbsp;Overdue ${data.days_overdue} day${data.days_overdue !== 1 ? 's' : ''} (due ${fmtDate(data.due_date)}) &mdash; <strong>₹${data.overdue_fine}</strong>`);
       if (data.damage_fine > 0)
         rows.push(`&nbsp;&nbsp;Damage fine &mdash; <strong>₹${data.damage_fine}</strong>`);
       rows.push(`<hr style="border:none;border-top:1px solid #e5e3de;margin:0.4rem 0;">`);
@@ -196,8 +196,8 @@ async function loadActive() {
               <span style="font-size:0.78rem;color:#aaa;">${i.member_code}</span>
             </td>
             <td style="padding:0.65rem 0;color:#555;">${i.title}</td>
-            <td style="padding:0.65rem 0;color:#888;font-size:0.85rem;">${i.issue_date}</td>
-            <td style="padding:0.65rem 0;color:${i.is_overdue?'#7f1d1d':'#555'};font-weight:${i.is_overdue?'500':'400'};">${i.due_date}</td>
+            <td style="padding:0.65rem 0;color:#888;font-size:0.85rem;">${fmtDate(i.issue_date)}</td>
+            <td style="padding:0.65rem 0;color:${i.is_overdue?'#7f1d1d':'#555'};font-weight:${i.is_overdue?'500':'400'};">${fmtDate(i.due_date)}</td>
             <td style="padding:0.65rem 0;color:#888;font-size:0.8rem;text-align:right;">${i.is_overdue?'Overdue':''}</td>
           </tr>
         `).join('')}

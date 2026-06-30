@@ -100,7 +100,7 @@ async function loadMembers() {
             </td>
             <td style="padding:0.65rem 0;color:#888;font-size:0.78rem;">${m.member_code}</td>
             <td style="padding:0.65rem 0;color:#555;">${m.phone}</td>
-            <td style="padding:0.65rem 0;color:#888;font-size:0.85rem;">${m.membership_expiry}</td>
+            <td style="padding:0.65rem 0;color:#888;font-size:0.85rem;">${fmtDate(m.membership_expiry)}</td>
             <td style="padding:0.65rem 0;color:#555;">${m.status}</td>
             <td style="padding:0.65rem 0;text-align:right;">
               <button onclick="viewMember(${m.id})"
@@ -126,8 +126,8 @@ async function viewMember(id) {
       ${row('Status', m.status)}
       ${row('Phone', m.phone)}
       ${row('Email', m.email||'—')}
-      ${row('Joined', m.membership_start)}
-      ${row('Expires', m.membership_expiry)}
+      ${row('Joined', fmtDate(m.membership_start))}
+      ${row('Expires', fmtDate(m.membership_expiry))}
       ${unpaid > 0 ? row('Unpaid fines', '₹'+unpaid.toFixed(2)) : ''}
     </div>
     <div style="display:flex;gap:0.5rem;margin-bottom:1.25rem;flex-wrap:wrap;">
@@ -146,7 +146,7 @@ async function viewMember(id) {
             <tbody>
               ${history.map(h=>`<tr style="border-bottom:1px solid #f0ede8;">
                 <td style="padding:0.45rem 0;color:#444;">${h.title}</td>
-                <td style="padding:0.45rem 0;color:#888;">${h.issue_date}</td>
+                <td style="padding:0.45rem 0;color:#888;">${fmtDate(h.issue_date)}</td>
                 <td style="padding:0.45rem 0;color:#888;">${h.status}</td>
                 <td style="padding:0.45rem 0;color:${h.fine_amount?'#333':'#bbb'};">
                   ${h.fine_amount ? `Rs ${h.fine_amount}${h.fine_unpaid > 0 && h.fine_paid > 0 ? ` (Rs ${h.fine_unpaid} unpaid)` : h.fine_status ? ' · ' + h.fine_status : ''}` : '—'}
@@ -166,7 +166,7 @@ async function memberAction(id, action) {
   if (!confirm(labels[action])) return;
   try {
     const res = await api(`/members/${id}/${action}`, {method:'POST'});
-    showToast(res.new_expiry ? 'Renewed to ' + res.new_expiry : res.message || 'Done');
+    showToast(res.new_expiry ? 'Renewed to ' + fmtDate(res.new_expiry) : res.message || 'Done');
     closeModal('member-modal'); loadMembers();
   } catch(e) { showToast(e.message,'error'); }
 }

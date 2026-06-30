@@ -130,6 +130,14 @@
       setTimeout(() => { t.classList.add('hidden'); }, 3500);
     }
 
+    function fmtDate(s) {
+      if (!s) return '—';
+      const clean = /^\d{4}-\d{2}-\d{2}$/.test(s) ? s + 'T00:00:00' : s;
+      const d = new Date(clean);
+      if (isNaN(d)) return '—';
+      return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+    }
+
     async function api(path, options = {}) {
       const res = await fetch('/api' + path, {
         headers: { 'Content-Type': 'application/json' },
