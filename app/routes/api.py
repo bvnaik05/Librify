@@ -8,6 +8,130 @@ from app.utils import api_login_required, admin_required, require_fields, valida
 from datetime import date, timedelta
 import urllib.request
 import json as _json
+import re
+import os
+import tempfile
+
+# ── Category classifier (mirrors fix_categories.py) ─────────────
+_CAT_RULES = [
+    ('Technology',        ['computer science', 'programming', 'software engineering', 'machine learning',
+                           'artificial intelligence', 'data science', 'electronics', 'internet',
+                           'computer programming', 'information technology']),
+    ('Science',           ['physics', 'biology', 'chemistry', 'astronomy', 'cosmology', 'astrophysics',
+                           'mathematics', 'natural history', 'geology', 'ecology', 'evolution',
+                           'medicine', 'neuroscience', 'popular science']),
+    ('Mystery',           ['mystery fiction', 'detective and mystery', 'detective fiction',
+                           'crime fiction', 'thriller', 'suspense fiction', 'mystery and detective']),
+    ('Biography',         ['biography', 'autobiography', 'memoir', 'personal memoirs']),
+    ('History',           ['world history', 'ancient history', 'medieval history', 'military history',
+                           'historical -- nonfiction', 'history -- general']),
+    ('Arts',              ['art history', 'painting', 'sculpture', 'architecture', 'music theory',
+                           'film studies', 'photography', 'theater', 'dance', 'design', 'visual arts']),
+    ('Philosophy',        ['philosophy', 'ethics', 'stoicism', 'logic', 'metaphysics', 'existentialism',
+                           'self-help', 'personal development', 'motivation', 'mindfulness', 'theology']),
+    ('Indian Literature', ['indian literature', 'bengali fiction', 'hindi fiction', 'marathi fiction',
+                           'tamil fiction', 'telugu fiction', 'kannada fiction', 'malayalam fiction']),
+    ('Classic Literature',['classic literature', 'classics', '19th century fiction', 'victorian fiction',
+                           'ancient literature', 'greek literature', 'latin literature', 'epic poetry']),
+    ('Modern Fiction',    ['science fiction', 'fantasy fiction', 'dystopian fiction', 'dystopia',
+                           'speculative fiction', 'space opera', 'urban fantasy', 'epic fantasy']),
+    ('Fiction',           ['fiction', 'young adult fiction', 'romance fiction', 'adventure fiction',
+                           'horror fiction', 'literary fiction', 'historical fiction', 'short stories']),
+]
+_CAT_SINGLE = [
+    ('Technology',        ['technology', 'computing', 'programming', 'software']),
+    ('Science',           ['physics', 'biology', 'chemistry', 'astronomy', 'mathematics', 'geology', 'medicine']),
+    ('Mystery',           ['mystery', 'detective', 'thriller', 'suspense', 'noir']),
+    ('Biography',         ['biography', 'autobiography', 'memoir']),
+    ('History',           ['history', 'historical']),
+    ('Arts',              ['art', 'painting', 'music', 'architecture', 'photography', 'cinema', 'theatre']),
+    ('Philosophy',        ['philosophy', 'ethics', 'stoicism', 'existentialism', 'mindfulness']),
+    ('Indian Literature', ['bengali', 'hindi', 'marathi', 'tamil', 'telugu', 'kannada', 'malayalam']),
+    ('Classic Literature',['classic', 'victorian', 'classics']),
+    ('Modern Fiction',    ['science fiction', 'fantasy', 'dystopia', 'speculative']),
+    ('Fiction',           ['fiction', 'novel', 'romance', 'adventure', 'horror']),
+]
+
+_INDIAN_AUTHORS = {
+    'rabindranath tagore', 'tagore', 'premchand', 'munshi premchand', 'mulk raj anand',
+    'r.k. narayan', 'arundhati roy', 'amitav ghosh', 'salman rushdie',
+    'vikram seth', 'chetan bhagat', 'devdutt pattanaik',
+}
+_NONFICTION_SIGNALS = [
+    ('Technology',  ['computer science', 'programming', 'software engineering', 'machine learning',
+                     'artificial intelligence', 'data science', 'electronics', 'information technology']),
+    ('Science',     ['popular science', 'cosmology', 'astrophysics', 'neuroscience', 'natural history',
+                     'cell biology', 'cancer research', 'physics', 'biology', 'chemistry',
+                     'astronomy', 'mathematics', 'geology', 'medicine']),
+    ('Biography',   ['biography & autobiography', 'biography and autobiography', 'autobiography',
+                     'personal memoirs', 'composers -- biography', 'musicians -- biography']),
+    ('History',     ['world history', 'ancient history', 'medieval history', 'military history',
+                     'history -- general', 'world factbook', 'political science']),
+    ('Philosophy',  ['philosophy -- general', 'ethics -- general', 'stoic philosophy',
+                     'self-help', 'personal development', 'habit breaking', 'behavior modification',
+                     'mindfulness', 'motivation', 'stoicism']),
+    ('Arts',        ['art history', 'visual arts', 'music theory', 'film studies',
+                     'photography -- art', 'architecture -- history']),
+]
+_FICTION_GENRE = [
+    ('Mystery',       ['detective and mystery stories', 'mystery fiction', 'detective fiction',
+                       'crime fiction', 'thriller', 'mystery', 'detective', 'suspense', 'noir']),
+    ('Modern Fiction',['science fiction', 'fantasy fiction', 'dystopian fiction', 'dystopia',
+                       'speculative fiction', 'space opera', 'urban fantasy', 'high fantasy',
+                       'comic science fiction', 'fantasy']),
+]
+
+def _classify_subjects(subjects, year=None, author=''):
+    """Map Open Library subjects list → library category name."""
+    text = ' | '.join(s.lower() for s in subjects)
+    author_l = (author or '').lower()
+
+    # Indian Literature by author
+    if any(a in author_l for a in _INDIAN_AUTHORS):
+        return 'Indian Literature'
+    if any(kw in text for kw in ['indian literature', 'bengali fiction', 'hindi fiction', 'bengali literature']):
+        return 'Indian Literature'
+
+    # Non-fiction signals (any year)
+    for category, signals in _NONFICTION_SIGNALS:
+        for sig in signals:
+            if ' ' in sig:
+                if sig in text:
+                    return category
+            else:
+                if re.search(r'\b' + re.escape(sig) + r'\b', text):
+                    return category
+
+    # Pre-1923 → Classic Literature (OL subjects too noisy for old fiction)
+    if year and year < 1923:
+        return 'Classic Literature'
+
+    # "classics" subject → Classic Literature even without year
+    if re.search(r'\bclassics?\b', text):
+        return 'Classic Literature'
+
+    # Post-1923 fiction genre signals
+    for category, signals in _FICTION_GENRE:
+        for sig in signals:
+            if ' ' in sig:
+                if sig in text:
+                    return category
+            else:
+                if re.search(r'\b' + re.escape(sig) + r'\b', text):
+                    return category
+
+    # Pre-1950 fiction → Classic Literature
+    if year and year < 1950 and 'fiction' in text:
+        return 'Classic Literature'
+
+    return 'Fiction'
+
+def _resolve_category_id(subjects, year=None):
+    """Return DB category_id for the given OL subjects, or None."""
+    cat_name = _classify_subjects(subjects, year)
+    db = get_db()
+    row = db.execute('SELECT id FROM categories WHERE name = ?', (cat_name,)).fetchone()
+    return row['id'] if row else None
 
 api_bp = Blueprint('api', __name__, url_prefix='/api')
 
@@ -77,8 +201,9 @@ def isbn_lookup():
 
     doc = docs[0]
     subjects = doc.get('subject', [])
-    # Pick first subject that looks like a genre (short, capitalised)
+    year = doc.get('first_publish_year')
     genre = next((s for s in subjects if len(s) < 40), subjects[0] if subjects else '')
+    category_id = _resolve_category_id(subjects, year)
 
     result = {
         'exists': False,
@@ -86,11 +211,254 @@ def isbn_lookup():
         'title': doc.get('title', ''),
         'author': ', '.join(doc.get('author_name', [])),
         'publisher': (doc.get('publisher') or [''])[0],
-        'year': doc.get('first_publish_year'),
+        'year': year,
         'subject': genre,
+        'category_id': category_id,
         'cover_url': f'https://covers.openlibrary.org/b/isbn/{isbn}-M.jpg',
     }
     return jsonify(result)
+
+
+def _lookup_isbn_data(isbn):
+    """Internal ISBN lookup used by both the API endpoint and scan-bill."""
+    isbn = isbn.strip().replace('-', '').replace(' ', '')
+    if not isbn:
+        return None
+    db = get_db()
+    existing = db.execute(
+        'SELECT id, title, author, total_copies FROM books WHERE isbn = ?', (isbn,)
+    ).fetchone()
+    if existing:
+        return {
+            'exists': True,
+            'isbn': isbn,
+            'book_id': existing['id'],
+            'title': existing['title'],
+            'author': existing['author'],
+            'total_copies': existing['total_copies'],
+            'cover_url': f'https://covers.openlibrary.org/b/isbn/{isbn}-M.jpg',
+        }
+    try:
+        url = f'https://openlibrary.org/search.json?q=isbn:{isbn}&fields=title,author_name,publisher,first_publish_year,subject'
+        req = urllib.request.Request(url, headers={'User-Agent': 'Librify/1.0'})
+        with urllib.request.urlopen(req, timeout=8) as resp:
+            data = _json.loads(resp.read().decode())
+        docs = data.get('docs', [])
+        if not docs:
+            return None
+        doc = docs[0]
+        subjects = doc.get('subject', [])
+        year = doc.get('first_publish_year')
+        genre = next((s for s in subjects if len(s) < 40), subjects[0] if subjects else '')
+        category_id = _resolve_category_id(subjects, year)
+        return {
+            'exists': False,
+            'isbn': isbn,
+            'title': doc.get('title', ''),
+            'author': ', '.join(doc.get('author_name', [])),
+            'publisher': (doc.get('publisher') or [''])[0],
+            'year': year,
+            'subject': genre,
+            'category_id': category_id,
+            'cover_url': f'https://covers.openlibrary.org/b/isbn/{isbn}-M.jpg',
+        }
+    except Exception:
+        return None
+
+
+def _extract_isbns_from_text(text):
+    """
+    Parse OCR text and return list of {isbn, quantity} dicts.
+    Handles common OCR misreads (O→0, l/I→1, S→5, B→8).
+    """
+    def fix_ocr(s):
+        return s.replace('O', '0').replace('o', '0').replace('l', '1') \
+                .replace('I', '1').replace('S', '5').replace('B', '8') \
+                .replace(' ', '').replace('-', '').replace('–', '')
+
+    def strip_prices(s):
+        """Remove all price-like patterns from a string."""
+        # Currency symbol + amount: ₹8,990.00 / $199
+        s = re.sub(r'[₹$£€]\s*[\d,]+\.?\d*', ' ', s)
+        # Rs. prefix: Rs.899 / Rs 1,592
+        s = re.sub(r'\bRs\.?\s*[\d,]+\.?\d*', ' ', s, flags=re.IGNORECASE)
+        # Comma-separated thousands (no currency prefix): 8,990.00 / 12,707
+        s = re.sub(r'\b\d{1,3}(?:,\d{3})+\.?\d*\b', ' ', s)
+        # Plain decimal amounts: 899.00 / 425.00
+        s = re.sub(r'\b\d+\.\d{2}\b', ' ', s)
+        # Percentages: 15%
+        s = re.sub(r'\d+\s*%', ' ', s)
+        return s
+
+    def qty_from_line(line, isbn):
+        """
+        Extract quantity from the same OCR line as the ISBN.
+        After stripping the ISBN and all price patterns, returns the first
+        standalone 1–3-digit integer (quantities are never 4+ digits).
+        Returns None if nothing found.
+        """
+        clean = strip_prices(line.replace(isbn, ' '))
+        nums = re.findall(r'\b([1-9]\d{0,2})\b', clean)
+        return int(nums[0]) if nums else None
+
+    lines = text.split('\n')
+    results = []
+    seen = set()
+
+    # Bare 13-digit ISBN (most reliable in invoice tables — no label needed)
+    bare13_re = re.compile(r'\b(97[89]\d{10})\b')
+    # ISBN-13 with optional label + separators
+    isbn13_re = re.compile(r'(?:ISBN[-:\s]*)?(97[89][\d\s\-]{10,16})', re.IGNORECASE)
+    # ISBN-10 with optional label
+    isbn10_re = re.compile(r'(?:ISBN[-:\s]*)?(\d[\d\s\-]{8,11}[\dXx])', re.IGNORECASE)
+    # Keyword-prefixed quantity (e.g. "Qty: 5")
+    kw_qty_re = re.compile(
+        r'(?:qty|quantity|nos?|copies|pcs?)\s*[:\-]?\s*(\d+)'
+        r'|(\d+)\s*(?:qty|copies|nos?|pcs?)',
+        re.IGNORECASE
+    )
+
+    for i, line in enumerate(lines):
+        for pattern in [bare13_re, isbn13_re, isbn10_re]:
+            for m in pattern.finditer(line):
+                raw = fix_ocr(m.group(1))
+                digits = re.sub(r'\D', '', raw)
+                if len(digits) == 13 and digits.startswith(('978', '979')):
+                    isbn = digits
+                elif len(digits) == 10:
+                    isbn = digits
+                else:
+                    continue
+                if isbn in seen:
+                    continue
+                seen.add(isbn)
+
+                # 1. Try keyword qty on same line first ("Qty: 5", "5 copies", etc.)
+                qm = kw_qty_re.search(line)
+                if qm:
+                    qty = int(qm.group(1) or qm.group(2))
+                else:
+                    # 2. Bare number on the SAME line (standard invoice table column)
+                    qty = qty_from_line(line, isbn)
+                    if qty is None:
+                        # 3. Expand to ±1 line only — avoids picking up neighbour rows
+                        narrow = '\n'.join(lines[max(0, i-1):i+2])
+                        qm2 = kw_qty_re.search(narrow)
+                        if qm2:
+                            qty = int(qm2.group(1) or qm2.group(2))
+                        else:
+                            qty = qty_from_line(narrow, isbn) or 1
+
+                results.append({'isbn': isbn, 'quantity': qty})
+
+    return results
+
+
+@api_bp.route('/books/scan-bill', methods=['POST'])
+@api_login_required
+def scan_bill():
+    if 'bill' not in request.files:
+        return jsonify({'error': 'No image file provided (field name: bill)'}), 400
+
+    file = request.files['bill']
+    if not file.filename:
+        return jsonify({'error': 'Empty filename'}), 400
+
+    # Save to temp file
+    suffix = os.path.splitext(file.filename)[1] or '.jpg'
+    tmp = tempfile.NamedTemporaryFile(delete=False, suffix=suffix)
+    try:
+        file.save(tmp.name)
+        tmp.close()
+
+        # Run Tesseract OCR with preprocessing for photos/scans
+        try:
+            import pytesseract
+            from PIL import Image, ImageEnhance
+            pytesseract.pytesseract.tesseract_cmd = r'C:\Program Files\Tesseract-OCR\tesseract.exe'
+
+            img = Image.open(tmp.name)
+
+            # Ensure RGB before processing
+            if img.mode not in ('RGB', 'RGBA', 'L'):
+                img = img.convert('RGB')
+            if img.mode == 'RGBA':
+                img = img.convert('RGB')
+
+            # Upscale small images — Tesseract accuracy degrades below ~150 DPI
+            w, h = img.size
+            if max(w, h) < 2000:
+                scale = 2000 / max(w, h)
+                img = img.resize((int(w * scale), int(h * scale)), Image.LANCZOS)
+
+            # Convert to grayscale and boost contrast + sharpness
+            gray = img.convert('L')
+            gray = ImageEnhance.Contrast(gray).enhance(1.8)
+            gray = ImageEnhance.Sharpness(gray).enhance(2.0)
+
+            # Run with three PSM modes and combine unique output
+            # PSM 3 = auto, PSM 6 = uniform block, PSM 11 = sparse text (best for tables)
+            seen_texts = set()
+            parts = []
+            for psm in ('--psm 11 --oem 3', '--psm 6 --oem 3', '--psm 3 --oem 3'):
+                t = pytesseract.image_to_string(gray, config=psm)
+                if t.strip() and t not in seen_texts:
+                    seen_texts.add(t)
+                    parts.append(t)
+
+            raw_text = '\n'.join(parts)
+        except ImportError:
+            return jsonify({'error': 'pytesseract is not installed. Run: pip install pytesseract'}), 503
+        except Exception as e:
+            return jsonify({'error': f'OCR failed: {str(e)}'}), 500
+
+    finally:
+        try:
+            os.unlink(tmp.name)
+        except Exception:
+            pass
+
+    if not raw_text.strip():
+        return jsonify({'error': 'OCR extracted no text from the image', 'raw_text': raw_text}), 422
+
+    # Extract ISBNs + quantities from OCR text
+    found = _extract_isbns_from_text(raw_text)
+
+    if not found:
+        return jsonify({
+            'error': 'No ISBNs found in the bill',
+            'raw_text': raw_text,
+            'hint': 'Make sure the bill image is clear and contains ISBN numbers'
+        }), 422
+
+    # Lookup each ISBN (with 0.3s delay to be polite to Open Library)
+    import time
+    books = []
+    for item in found:
+        data = _lookup_isbn_data(item['isbn'])
+        if data:
+            data['quantity'] = item['quantity']
+        else:
+            # ISBN found in bill but not in DB or Open Library — include as unresolved
+            data = {
+                'exists': False,
+                'isbn': item['isbn'],
+                'title': '',
+                'author': '',
+                'publisher': '',
+                'quantity': item['quantity'],
+                'unresolved': True,
+            }
+        books.append(data)
+        time.sleep(0.3)
+
+    matched = sum(1 for b in books if not b.get('unresolved'))
+    return jsonify({
+        'raw_text': raw_text,
+        'books': books,
+        'total_found': len(found),
+        'matched': matched,
+    })
 
 
 @api_bp.route('/publishers/find-or-create', methods=['POST'])
