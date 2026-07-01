@@ -198,3 +198,53 @@ CREATE TABLE audit_log (
     details TEXT,
     timestamp DATETIME DEFAULT CURRENT_TIMESTAMP
 );
+
+-- ---------------------------------------------------------------------------
+-- Indexes
+-- Every recurring query filters/joins on a foreign key or a status column;
+-- without these SQLite falls back to full table scans. Composite indexes are
+-- ordered so the most selective equality column (the FK) comes first, with the
+-- status column second so status-scoped lookups stay covered.
+-- ---------------------------------------------------------------------------
+
+-- copies: availability lookups per title (get_available_copies*)
+CREATE INDEX IF NOT EXISTS idx_copies_book_status ON copies(book_id, status);
+
+-- books: catalogue joins + ordered listing
+CREATE INDEX IF NOT EXISTS idx_books_publisher ON books(publisher_id);
+CREATE INDEX IF NOT EXISTS idx_books_category  ON books(category_id);
+CREATE INDEX IF NOT EXISTS idx_books_title     ON books(title);
+
+-- book_issues: the busiest table — per-member active counts, escalation scans,
+-- copy/staff joins.
+CREATE INDEX IF NOT EXISTS idx_issues_member_status ON book_issues(member_id, status);
+CREATE INDEX IF NOT EXISTS idx_issues_status_due    ON book_issues(status, due_date);
+CREATE INDEX IF NOT EXISTS idx_issues_copy          ON book_issues(copy_id);
+CREATE INDEX IF NOT EXISTS idx_issues_issued_by     ON book_issues(issued_by);
+
+-- book_returns: linked from every fine/history query
+CREATE INDEX IF NOT EXISTS idx_returns_issue        ON book_returns(issue_id);
+CREATE INDEX IF NOT EXISTS idx_returns_processed_by ON book_returns(processed_by);
+
+-- fines: unpaid lookups per member + return joins
+CREATE INDEX IF NOT EXISTS idx_fines_member_status ON fines(member_id, status);
+CREATE INDEX IF NOT EXISTS idx_fines_return        ON fines(return_id);
+CREATE INDEX IF NOT EXISTS idx_fines_collected_by  ON fines(collected_by);
+
+-- waitlist: queue ordering + active-demand counts per title
+CREATE INDEX IF NOT EXISTS idx_waitlist_book_status ON waitlist(book_id, status);
+CREATE INDEX IF NOT EXISTS idx_waitlist_member      ON waitlist(member_id);
+
+-- acquisition/discard ledgers: joined by copy
+CREATE INDEX IF NOT EXISTS idx_donations_copy ON book_donations(copy_id);
+CREATE INDEX IF NOT EXISTS idx_purchases_copy ON book_purchases(copy_id);
+CREATE INDEX IF NOT EXISTS idx_discards_copy  ON book_discards(copy_id);
+
+-- digital_rentals: portal history + expiry sweeps
+CREATE INDEX IF NOT EXISTS idx_rentals_member ON digital_rentals(member_id);
+CREATE INDEX IF NOT EXISTS idx_rentals_status ON digital_rentals(status);
+
+-- audit_log: newest-first listing and per-entity/user history
+CREATE INDEX IF NOT EXISTS idx_audit_timestamp ON audit_log(timestamp);
+CREATE INDEX IF NOT EXISTS idx_audit_user      ON audit_log(user_id);
+CREATE INDEX IF NOT EXISTS idx_audit_entity    ON audit_log(entity_type, entity_id);

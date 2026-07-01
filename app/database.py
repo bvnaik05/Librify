@@ -16,6 +16,10 @@ def get_db():
         # rather than raising "database is locked".
         g.db.execute('PRAGMA journal_mode = WAL')
         g.db.execute('PRAGMA busy_timeout = 30000')
+        # SQLite disables foreign-key enforcement per-connection by default, so
+        # the REFERENCES declared in the schema are inert without this. Enabling
+        # it keeps orphan rows (e.g. an issue pointing at a deleted copy) out.
+        g.db.execute('PRAGMA foreign_keys = ON')
     return g.db
 
 def close_db(e=None):
