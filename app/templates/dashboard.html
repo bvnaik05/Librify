@@ -20,30 +20,63 @@
   </div>
 </div>
 
-<!-- Stat row -->
+<style>
+  .stat-card { background:#fff; padding:1.15rem 1.4rem; cursor:pointer; transition:background 0.12s; text-align:left; border:none; font-family:inherit; }
+  .stat-card:hover { background:#faf9f7; }
+  .stat-card .s-label { font-size:0.7rem; color:#888; letter-spacing:0.06em; text-transform:uppercase; margin-bottom:0.4rem; display:flex; align-items:center; justify-content:space-between; }
+  .stat-card .s-label .arrow { opacity:0; color:#bbb; transition:opacity 0.12s; }
+  .stat-card:hover .s-label .arrow { opacity:1; }
+  .stat-card .s-value { font-size:2rem; color:#111; line-height:1; }
+  .stat-card .s-sub { font-size:0.72rem; color:#aaa; margin-top:0.3rem; }
+</style>
+
+<!-- Summary — each card drills into its detail page -->
 <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:1px;background:#e5e3de;border:1px solid #e5e3de;border-radius:6px;overflow:hidden;margin-bottom:2rem;">
-  <div style="background:#fff;padding:1.25rem 1.5rem;">
-    <p style="font-size:0.7rem;color:#888;letter-spacing:0.06em;text-transform:uppercase;margin-bottom:0.4rem;">Titles</p>
-    <p id="s-books" style="font-size:2rem;color:#111;">—</p>
-  </div>
-  <div style="background:#fff;padding:1.25rem 1.5rem;">
-    <p style="font-size:0.7rem;color:#888;letter-spacing:0.06em;text-transform:uppercase;margin-bottom:0.4rem;">Available</p>
-    <p id="s-available" style="font-size:2rem;color:#111;">—</p>
-  </div>
-  <div style="background:#fff;padding:1.25rem 1.5rem;">
-    <p style="font-size:0.7rem;color:#888;letter-spacing:0.06em;text-transform:uppercase;margin-bottom:0.4rem;">Overdue</p>
-    <p id="s-overdue" style="font-size:2rem;color:#111;">—</p>
-    <p id="s-overdue-sub" style="font-size:0.72rem;color:#aaa;margin-top:0.2rem;">—</p>
-  </div>
-  <div style="background:#fff;padding:1.25rem 1.5rem;">
-    <p style="font-size:0.7rem;color:#888;letter-spacing:0.06em;text-transform:uppercase;margin-bottom:0.4rem;">Members</p>
-    <p id="s-members" style="font-size:2rem;color:#111;">—</p>
-  </div>
+  <button class="stat-card" onclick="location.href='/books'">
+    <div class="s-label">Titles <span class="arrow">→</span></div>
+    <div class="s-value" id="s-books">—</div>
+    <div class="s-sub" id="s-copies">—</div>
+  </button>
+  <button class="stat-card" onclick="location.href='/books'">
+    <div class="s-label">Available <span class="arrow">→</span></div>
+    <div class="s-value" id="s-available">—</div>
+    <div class="s-sub">copies on the shelf</div>
+  </button>
+  <button class="stat-card" onclick="location.href='/circulation'">
+    <div class="s-label">On Loan <span class="arrow">→</span></div>
+    <div class="s-value" id="s-issued">—</div>
+    <div class="s-sub">currently issued</div>
+  </button>
+  <button class="stat-card" onclick="document.getElementById('overdue-anchor').scrollIntoView({behavior:'smooth'})">
+    <div class="s-label">Overdue <span class="arrow">↓</span></div>
+    <div class="s-value" id="s-overdue" style="color:#b91c1c;">—</div>
+    <div class="s-sub" id="s-overdue-sub">—</div>
+  </button>
+  <button class="stat-card" onclick="location.href='/members'">
+    <div class="s-label">Members <span class="arrow">→</span></div>
+    <div class="s-value" id="s-members">—</div>
+    <div class="s-sub">active memberships</div>
+  </button>
+  <button class="stat-card" onclick="location.href='/reservations'">
+    <div class="s-label">Reservations <span class="arrow">→</span></div>
+    <div class="s-value" id="s-reservations">—</div>
+    <div class="s-sub" id="s-reservations-sub">holds outstanding</div>
+  </button>
+  <button class="stat-card" onclick="location.href='/fines'">
+    <div class="s-label">Unpaid Fines <span class="arrow">→</span></div>
+    <div class="s-value" id="s-fines">—</div>
+    <div class="s-sub" id="s-fines-sub">—</div>
+  </button>
+  <button class="stat-card" onclick="location.href='/audit'">
+    <div class="s-label">Activity <span class="arrow">→</span></div>
+    <div class="s-value" id="s-audit">—</div>
+    <div class="s-sub">events logged</div>
+  </button>
 </div>
 
 <!-- Overdue table -->
-<div style="margin-bottom:0.75rem;display:flex;align-items:baseline;justify-content:space-between;">
-  <h2 style="font-size:1.1rem;color:#111;">Overdue</h2>
+<div id="overdue-anchor" style="margin-bottom:0.75rem;display:flex;align-items:baseline;justify-content:space-between;scroll-margin-top:1rem;">
+  <h2 style="font-size:1.1rem;color:#111;">Overdue &amp; Unpaid</h2>
   <span id="overdue-count" style="font-size:0.8rem;color:#888;">—</span>
 </div>
 <div style="border:1px solid #e5e3de;border-radius:6px;overflow:hidden;">
@@ -137,13 +170,31 @@
 <script>
 // ── Stats & Overdue ───────────────────────────────────────────────
 async function loadStats() {
-  const s = await api('/stats');
+  const [s, reservations, log] = await Promise.all([
+    api('/stats'),
+    api('/reservations').catch(() => []),
+    api('/users/audit-log?page=1&limit=1').catch(() => ({ total: null })),
+  ]);
   document.getElementById('s-books').textContent = s.total_books;
+  document.getElementById('s-copies').textContent = s.total_copies + ' copies total';
   document.getElementById('s-available').textContent = s.available_copies;
-  document.getElementById('s-overdue').textContent = s.overdue_issues;
+  document.getElementById('s-issued').textContent = s.issued_copies;
+  document.getElementById('s-overdue').textContent = s.active_overdue;
   document.getElementById('s-overdue-sub').textContent =
-    s.active_overdue + ' books out · Rs ' + (s.unpaid_fines_total||0).toFixed(0) + ' in fines';
+    s.overdue_issues + ' member' + (s.overdue_issues !== 1 ? 's' : '') + ' affected';
   document.getElementById('s-members').textContent = s.active_members;
+
+  const held = reservations.filter(r => r.status === 'Notified').length;
+  document.getElementById('s-reservations').textContent = reservations.length;
+  document.getElementById('s-reservations-sub').textContent =
+    held ? held + ' held for pickup' : 'holds outstanding';
+
+  document.getElementById('s-fines').textContent = '₹' + (s.unpaid_fines_total || 0).toFixed(0);
+  document.getElementById('s-fines-sub').textContent =
+    s.unpaid_fine_members + ' member' + (s.unpaid_fine_members !== 1 ? 's' : '') + ' owe';
+
+  document.getElementById('s-audit').textContent =
+    log.total != null ? log.total.toLocaleString('en-GB') : '—';
 }
 
 const TH = t => `<th style="text-align:left;padding:0 0 0.5rem;font-weight:500;color:#555;font-size:0.72rem;letter-spacing:0.04em;text-transform:uppercase;">${t}</th>`;

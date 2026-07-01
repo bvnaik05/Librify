@@ -1,0 +1,114 @@
+{% extends "base.html" %}
+{% block title %}Reservations · Librify{% endblock %}
+
+{% block content %}
+<div style="display:flex; align-items:baseline; justify-content:space-between; margin-bottom:2rem;">
+  <div>
+    <h1 style="font-size:1.75rem; color:#111;">Reservations</h1>
+    <p style="font-size:0.875rem; color:#888; margin-top:0.15rem;">Outstanding holds on unavailable titles</p>
+  </div>
+  <span id="res-count" style="font-size:0.8rem; color:#888;">—</span>
+</div>
+
+<!-- Filter -->
+<div style="display:flex; gap:0.5rem; align-items:center; margin-bottom:1.5rem; flex-wrap:wrap;">
+  <input id="res-search" oninput="render()" placeholder="Search title or member…"
+    style="flex:1; min-width:220px; padding:0.45rem 0.7rem; border:1px solid #d1cfc9; border-radius:4px; font-size:0.9rem; font-family:'EB Garamond',Georgia,serif; background:#fafaf8; outline:none;" />
+  <select id="res-status" onchange="render()"
+    style="padding:0.45rem 0.7rem; border:1px solid #d1cfc9; border-radius:4px; font-size:0.875rem; font-family:'EB Garamond',Georgia,serif; background:#fafaf8;">
+    <option value="">All holds</option>
+    <option value="Notified">Held for pickup</option>
+    <option value="Waiting">In queue</option>
+  </select>
+</div>
+
+<!-- Table -->
+<div style="border:1px solid #e5e3de; border-radius:6px; overflow:hidden;">
+  <div id="res-table" style="padding:1.25rem; font-size:0.875rem; color:#888;">Loading…</div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+let _res = [];
+
+const TH = t => `<th style="text-align:left;padding:0 0 0.5rem;font-weight:500;color:#555;font-size:0.72rem;letter-spacing:0.04em;text-transform:uppercase;">${t}</th>`;
+
+async function loadReservations() {
+  _res = await api('/reservations');
+  // Compute 1-based queue position within each title (rows arrive ordered by
+  // title then requested_date, which is exactly the queue order).
+  const seen = {};
+  _res.forEach(r => {
+    seen[r.book_id] = (seen[r.book_id] || 0) + 1;
+    r._position = seen[r.book_id];
+  });
+  document.getElementById('res-count').textContent =
+    _res.length + ' active hold' + (_res.length !== 1 ? 's' : '');
+  render();
+}
+
+function statusBadge(r) {
+  if (r.status === 'Notified') {
+    return `<span style="font-size:0.68rem;padding:0.1rem 0.5rem;border-radius:20px;color:#b45309;background:#fffbeb;">Held · pickup by ${fmtDate(r.expiry_date)}</span>`;
+  }
+  return `<span style="font-size:0.68rem;padding:0.1rem 0.5rem;border-radius:20px;color:#555;background:#f5f4f0;">#${r._position} in queue</span>`;
+}
+
+function render() {
+  const q = document.getElementById('res-search').value.toLowerCase().trim();
+  const status = document.getElementById('res-status').value;
+  const rows = _res.filter(r => {
+    if (status && r.status !== status) return false;
+    if (!q) return true;
+    return [r.title, r.first_name, r.last_name, r.member_code].join(' ').toLowerCase().includes(q);
+  });
+
+  const box = document.getElementById('res-table');
+  if (!rows.length) {
+    box.innerHTML = '<p style="text-align:center;color:#aaa;padding:2rem 0;">No reservations.</p>';
+    return;
+  }
+  box.innerHTML = `
+    <table style="width:100%;border-collapse:collapse;font-size:0.875rem;">
+      <thead><tr style="border-bottom:1px solid #e5e3de;">
+        ${['Title','Member','Requested','Status',''].map(TH).join('')}
+      </tr></thead>
+      <tbody>
+        ${rows.map(r => `
+          <tr style="border-bottom:1px solid #f0ede8;">
+            <td style="padding:0.65rem 0.75rem 0.65rem 0;">
+              <span style="font-weight:500;color:#111;">${esc(r.title)}</span><br>
+              <span style="font-size:0.75rem;color:#bbb;">${r.available_copies} available now</span>
+            </td>
+            <td style="padding:0.65rem 0.75rem 0.65rem 0;">
+              ${esc(r.first_name)} ${esc(r.last_name)}<br>
+              <span style="font-size:0.75rem;color:#aaa;">${r.member_code} · ${r.phone || '—'}</span>
+            </td>
+            <td style="padding:0.65rem 0.75rem 0.65rem 0;color:#888;white-space:nowrap;">${fmtDate(r.requested_date)}</td>
+            <td style="padding:0.65rem 0.75rem 0.65rem 0;">${statusBadge(r)}</td>
+            <td style="padding:0.65rem 0;text-align:right;">
+              <button onclick="cancelRes(${r.id})"
+                style="padding:0.3rem 0.75rem;background:#fff;color:#7f1d1d;border:1px solid #e7c9c9;border-radius:4px;font-size:0.8rem;cursor:pointer;font-family:'EB Garamond',Georgia,serif;">
+                Cancel
+              </button>
+            </td>
+          </tr>`).join('')}
+      </tbody>
+    </table>`;
+}
+
+async function cancelRes(id) {
+  if (!confirm('Cancel this reservation? If a copy is held, it passes to the next member in the queue.')) return;
+  try {
+    await api('/reservations/' + id + '/cancel', { method: 'POST' });
+    showToast('Reservation cancelled');
+    loadReservations();
+  } catch(e) { showToast(e.message, 'error'); }
+}
+
+function esc(s) { return s == null ? '' : String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+
+loadReservations();
+</script>
+{% endblock %}

@@ -41,3 +41,13 @@ def fines():
 @pages_bp.route('/acquisition')
 def acquisition():
     return render_template('acquisition.html')
+
+
+@pages_bp.route('/reservations')
+def reservations():
+    return render_template('reservations.html')
+
+
+@pages_bp.route('/audit')
+def audit():
+    return render_template('audit.html')

@@ -53,6 +53,11 @@ def catalogue():
 def history():
     return render_template('portal/history.html')
 
+@portal_bp.route('/profile')
+@member_login_required
+def profile():
+    return render_template('portal/profile.html')
+
 @portal_bp.route('/ebooks')
 @member_login_required
 def ebooks():
@@ -356,6 +361,91 @@ def api_profile():
     if not m:
         return jsonify({'error': 'Member not found'}), 404
     return jsonify(dict(m))
+
+@portal_bp.route('/api/profile-summary')
+@api_member_required
+def api_profile_summary():
+    """Aggregate a member's whole borrowing behaviour into one payload for the
+    profile page: membership, lifetime loan stats, punctuality, fines, favourite
+    category, reservations and digital rentals."""
+    from datetime import date
+    db = get_db()
+    mid = session['member_id']
+    member = db.execute('SELECT * FROM members WHERE id = ?', (mid,)).fetchone()
+    if not member:
+        return jsonify({'error': 'Member not found'}), 404
+
+    today = date.today().isoformat()
+
+    # Loan history (ISO date strings compare correctly lexicographically).
+    loans = db.execute('''
+        SELECT bi.status, bi.due_date, bi.renewal_count, br.return_date
+        FROM book_issues bi
+        LEFT JOIN book_returns br ON br.issue_id = bi.id
+        WHERE bi.member_id = ?
+    ''', (mid,)).fetchall()
+
+    active = [l for l in loans if l['status'] == 'Active']
+    returned = [l for l in loans if l['status'] == 'Returned' and l['return_date']]
+    returned_late = sum(1 for l in returned if l['due_date'] and l['return_date'] > l['due_date'])
+    returned_on_time = len(returned) - returned_late
+    punctuality = round(returned_on_time / len(returned) * 100) if returned else None
+
+    # Fines
+    fines = db.execute('SELECT status, amount FROM fines WHERE member_id = ?', (mid,)).fetchall()
+    fines_total = sum(f['amount'] for f in fines)
+    fines_unpaid = sum(f['amount'] for f in fines if f['status'] == 'Unpaid')
+
+    # Favourite category (most borrowed)
+    fav = db.execute('''
+        SELECT cat.name AS name, COUNT(*) AS c
+        FROM book_issues bi
+        JOIN copies cp ON bi.copy_id = cp.id
+        JOIN books b ON cp.book_id = b.id
+        JOIN categories cat ON b.category_id = cat.id
+        WHERE bi.member_id = ?
+        GROUP BY cat.name ORDER BY c DESC LIMIT 1
+    ''', (mid,)).fetchone()
+
+    # Reservations + digital rentals
+    res_count = db.execute(
+        "SELECT COUNT(*) AS c FROM waitlist WHERE member_id = ? AND status IN ('Waiting','Notified')",
+        (mid,)
+    ).fetchone()['c']
+    rentals = db.execute('''
+        SELECT COUNT(*) AS total,
+               COALESCE(SUM(CASE WHEN status='Active' AND rental_end >= date('now') THEN 1 ELSE 0 END), 0) AS active
+        FROM digital_rentals WHERE member_id = ?
+    ''', (mid,)).fetchone()
+
+    expiry = member['membership_expiry']
+    days_left = None
+    if expiry:
+        try:
+            days_left = (date.fromisoformat(expiry) - date.today()).days
+        except (ValueError, TypeError):
+            days_left = None
+
+    return jsonify({
+        'member': dict(member),
+        'days_left': days_left,
+        'total_borrowed': len(loans),
+        'on_loan': len(active),
+        'overdue_now': sum(1 for l in active if l['due_date'] and l['due_date'] < today),
+        'returned_total': len(returned),
+        'returned_on_time': returned_on_time,
+        'returned_late': returned_late,
+        'punctuality': punctuality,
+        'total_renewals': sum(l['renewal_count'] or 0 for l in loans),
+        'fines_total': round(fines_total, 2),
+        'fines_unpaid': round(fines_unpaid, 2),
+        'fines_paid': round(fines_total - fines_unpaid, 2),
+        'favourite_category': fav['name'] if fav else None,
+        'reservations_active': res_count,
+        'rentals_total': rentals['total'],
+        'rentals_active': rentals['active'],
+    })
+
 
 @portal_bp.route('/api/my-issues')
 @api_member_required

@@ -1,0 +1,155 @@
+{% extends "base.html" %}
+{% block title %}Audit Log · Librify{% endblock %}
+
+{% block content %}
+<div style="display:flex; align-items:baseline; justify-content:space-between; margin-bottom:2rem;">
+  <div>
+    <h1 style="font-size:1.75rem; color:#111;">Audit Log</h1>
+    <p style="font-size:0.875rem; color:#888; margin-top:0.15rem;">Every action across the library, newest first</p>
+  </div>
+  <span id="log-total" style="font-size:0.8rem; color:#888;">—</span>
+</div>
+
+<!-- Filters -->
+<div style="display:flex; gap:0.5rem; align-items:center; margin-bottom:1.5rem; flex-wrap:wrap;">
+  <input id="log-search" oninput="applyFilters()" placeholder="Search actor, action or detail…"
+    style="flex:1; min-width:220px; padding:0.45rem 0.7rem; border:1px solid #d1cfc9; border-radius:4px; font-size:0.9rem; font-family:'EB Garamond',Georgia,serif; background:#fafaf8; outline:none;" />
+  <select id="log-cat" onchange="applyFilters()"
+    style="padding:0.45rem 0.7rem; border:1px solid #d1cfc9; border-radius:4px; font-size:0.875rem; font-family:'EB Garamond',Georgia,serif; background:#fafaf8;">
+    <option value="">All activity</option>
+    <option value="circulation">Circulation</option>
+    <option value="member">Members</option>
+    <option value="book">Catalogue</option>
+    <option value="fine">Fines</option>
+    <option value="reservation">Reservations</option>
+    <option value="system">System (automated)</option>
+    <option value="admin">Users &amp; settings</option>
+  </select>
+</div>
+
+<!-- Table -->
+<div style="border:1px solid #e5e3de; border-radius:6px; overflow:hidden;">
+  <div id="log-table" style="padding:1.25rem; font-size:0.875rem; color:#888;">Loading…</div>
+</div>
+
+<!-- Pagination -->
+<div style="display:flex; align-items:center; justify-content:space-between; margin-top:1rem;">
+  <button id="log-prev" onclick="changePage(-1)"
+    style="padding:0.35rem 0.9rem; background:#fff; color:#333; border:1px solid #d1cfc9; border-radius:4px; font-size:0.82rem; cursor:pointer; font-family:'EB Garamond',Georgia,serif;">‹ Newer</button>
+  <span id="log-page" style="font-size:0.8rem; color:#888;">—</span>
+  <button id="log-next" onclick="changePage(1)"
+    style="padding:0.35rem 0.9rem; background:#fff; color:#333; border:1px solid #d1cfc9; border-radius:4px; font-size:0.82rem; cursor:pointer; font-family:'EB Garamond',Georgia,serif;">Older ›</button>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const LIMIT = 50;
+let _page = 1, _total = 0, _rows = [];
+
+// Action code → { label, category, tint }. Category drives the filter + dot colour.
+const ACTIONS = {
+  ISSUE_BOOK:        ['Issued book',        'circulation', '#166534'],
+  RETURN_BOOK:       ['Returned book',      'circulation', '#b45309'],
+  RENEW_BOOK:        ['Renewed loan',       'circulation', '#166534'],
+  ADD_BOOK:          ['Added title',        'book',        '#166534'],
+  PURCHASE_BOOK:     ['Purchased copy',     'book',        '#166534'],
+  DONATE_BOOK:       ['Recorded donation',  'book',        '#166534'],
+  DISCARD_BOOK:      ['Discarded copy',     'book',        '#7f1d1d'],
+  ADD_MEMBER:        ['Enrolled member',    'member',      '#166534'],
+  UPDATE_MEMBER:     ['Updated member',     'member',      '#555'],
+  SUSPEND_MEMBER:    ['Suspended member',   'member',      '#7f1d1d'],
+  REINSTATE_MEMBER:  ['Reinstated member',  'member',      '#166534'],
+  RENEW_MEMBERSHIP:  ['Renewed membership', 'member',      '#166534'],
+  PAY_FINE:          ['Settled fine',       'fine',        '#b45309'],
+  RESERVE_BOOK:      ['Placed reservation', 'reservation', '#555'],
+  CANCEL_RESERVATION:['Cancelled reservation','reservation','#7f1d1d'],
+  AUTO_SUSPEND:      ['Auto-suspended',     'system',      '#7f1d1d'],
+  AUTO_REINSTATE:    ['Auto-reinstated',    'system',      '#166534'],
+  RESERVATION_EXPIRED:['Reservation expired','system',     '#7f1d1d'],
+  CREATE_USER:       ['Created staff user', 'admin',       '#166534'],
+  UPDATE_USER:       ['Updated staff user', 'admin',       '#555'],
+  DEACTIVATE_USER:   ['Deactivated user',   'admin',       '#7f1d1d'],
+  REACTIVATE_USER:   ['Reactivated user',   'admin',       '#166534'],
+  RESET_PASSWORD:    ['Reset password',     'admin',       '#555'],
+  UPDATE_SETTINGS:   ['Updated settings',   'admin',       '#555'],
+};
+
+function actionMeta(code) {
+  return ACTIONS[code] || [code.replace(/_/g, ' ').toLowerCase().replace(/^./, c => c.toUpperCase()), 'admin', '#555'];
+}
+
+const TH = t => `<th style="text-align:left;padding:0 0 0.5rem;font-weight:500;color:#555;font-size:0.72rem;letter-spacing:0.04em;text-transform:uppercase;">${t}</th>`;
+
+async function loadLog() {
+  const res = await api('/users/audit-log?page=' + _page + '&limit=' + LIMIT);
+  _rows = res.data;
+  _total = res.total;
+  document.getElementById('log-total').textContent = _total.toLocaleString('en-GB') + ' event' + (_total !== 1 ? 's' : '');
+  applyFilters();
+  const pages = Math.max(1, Math.ceil(_total / LIMIT));
+  document.getElementById('log-page').textContent = 'Page ' + _page + ' of ' + pages;
+  document.getElementById('log-prev').disabled = _page <= 1;
+  document.getElementById('log-next').disabled = _page >= pages;
+  document.getElementById('log-prev').style.opacity = _page <= 1 ? '0.4' : '1';
+  document.getElementById('log-next').style.opacity = _page >= pages ? '0.4' : '1';
+}
+
+function applyFilters() {
+  const q = document.getElementById('log-search').value.toLowerCase().trim();
+  const cat = document.getElementById('log-cat').value;
+  const rows = _rows.filter(r => {
+    const [label, category] = actionMeta(r.action);
+    if (cat && category !== cat) return false;
+    if (!q) return true;
+    const hay = [label, r.username, r.full_name, r.details, r.entity_type].join(' ').toLowerCase();
+    return hay.includes(q);
+  });
+  render(rows);
+}
+
+function render(rows) {
+  const box = document.getElementById('log-table');
+  if (!rows.length) {
+    box.innerHTML = '<p style="text-align:center;color:#aaa;padding:2rem 0;">No matching activity on this page.</p>';
+    return;
+  }
+  box.innerHTML = `
+    <table style="width:100%;border-collapse:collapse;font-size:0.875rem;">
+      <thead><tr style="border-bottom:1px solid #e5e3de;">
+        ${['When','Actor','Action','Details'].map(TH).join('')}
+      </tr></thead>
+      <tbody>
+        ${rows.map(r => {
+          const [label, category, tint] = actionMeta(r.action);
+          const actor = r.full_name || (category === 'system' ? 'System' : '—');
+          const entity = r.entity_type ? `<span style="color:#bbb;">${r.entity_type}${r.entity_id ? ' #' + r.entity_id : ''}</span>` : '';
+          return `<tr style="border-bottom:1px solid #f0ede8;vertical-align:top;">
+            <td style="padding:0.6rem 0.75rem 0.6rem 0;color:#888;white-space:nowrap;">${fmtDateTime(r.timestamp)}</td>
+            <td style="padding:0.6rem 0.75rem 0.6rem 0;color:${actor === 'System' ? '#888' : '#111'};white-space:nowrap;">${actor}</td>
+            <td style="padding:0.6rem 0.75rem 0.6rem 0;white-space:nowrap;">
+              <span style="display:inline-flex;align-items:center;gap:0.4rem;color:${tint};">
+                <span style="width:6px;height:6px;border-radius:50%;background:${tint};flex-shrink:0;"></span>${label}
+              </span>
+            </td>
+            <td style="padding:0.6rem 0;color:#555;">${esc(r.details) || entity || '—'}</td>
+          </tr>`;
+        }).join('')}
+      </tbody>
+    </table>`;
+}
+
+function changePage(delta) {
+  const pages = Math.max(1, Math.ceil(_total / LIMIT));
+  const next = _page + delta;
+  if (next < 1 || next > pages) return;
+  _page = next;
+  loadLog();
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+function esc(s) { return s == null ? '' : String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+
+loadLog();
+</script>
+{% endblock %}
