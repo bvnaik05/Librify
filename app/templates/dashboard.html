@@ -171,8 +171,8 @@ async function loadOverdue() {
       title: r.title,
       due_date: r.due_date,
       days_late: Math.floor(r.days_overdue),
-      fine_type: 'Not Returned',
-      amount: r.accrued_fine,          // auto-accruing fine, not yet finalised
+      fine_type: 'On loan',
+      amount: null,                    // no fine record until the book is returned
       escalation: r.escalation         // Overdue / Final notice / Suspended
     })),
     ...fines.map(f => ({
@@ -181,7 +181,7 @@ async function loadOverdue() {
       title: f.title,
       due_date: f.due_date,
       days_late: f.due_date && f.return_date ? Math.max(0, daysBetween(f.due_date, f.return_date)) : null,
-      fine_type: f.fine_type === 'Overdue' ? 'Not Returned' : f.fine_type,
+      fine_type: f.fine_type,
       amount: f.amount,
       escalation: null
     }))

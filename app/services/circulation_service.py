@@ -67,21 +67,6 @@ def issue_book(copy_id, member_id, issued_by=1, allow_override=False):
     reservation_service.fulfill_on_issue(book_id, member_id)
 
 
-def accrued_overdue_fine(due_date, as_of=None):
-    """The fine accrued so far on a still-open loan — grows one `fine_per_day`
-    step for every day past the due date. Returns 0 before the due date.
-
-    This is the same rate the return flow charges, so the figure a member sees
-    accruing is exactly what is finalised when the book is returned.
-    """
-    as_of = as_of or date.today()
-    due = date.fromisoformat(due_date) if isinstance(due_date, str) else due_date
-    if as_of <= due:
-        return 0
-    fine_per_day = _get_setting('fine_per_day', 5.0)
-    return (as_of - due).days * fine_per_day
-
-
 def run_fine_escalation():
     """The escalation agent. Runs unattended (see the app before_request hook):
 

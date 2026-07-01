@@ -373,15 +373,7 @@ def api_my_issues():
         WHERE bi.member_id = ? AND bi.status = 'Active'
         ORDER BY bi.due_date ASC
     ''', (session['member_id'],)).fetchall()
-
-    from app.services import circulation_service
-    result = []
-    for i in issues:
-        row = dict(i)
-        # Fine the member is currently accruing on this loan (0 if not overdue).
-        row['accrued_fine'] = circulation_service.accrued_overdue_fine(row['due_date'])
-        result.append(row)
-    return jsonify(result)
+    return jsonify([dict(i) for i in issues])
 
 def _member_owns_issue(issue_id):
     """Guard: the loan must exist and belong to the logged-in member."""
@@ -430,7 +422,7 @@ def api_my_history():
                COALESCE(SUM(f.amount), 0) AS fine_total,
                COALESCE(SUM(CASE WHEN f.status='Unpaid' THEN f.amount END), 0) AS fine_unpaid,
                CASE WHEN COUNT(f.id)=0 THEN NULL
-                    WHEN SUM(CASE WHEN f.status='Unpaid' THEN 1 END) > 0 THEN 'Overdue'
+                    WHEN SUM(CASE WHEN f.status='Unpaid' THEN 1 END) > 0 THEN 'Unpaid'
                     ELSE 'Paid' END AS fine_status
         FROM book_issues bi
         JOIN copies c ON bi.copy_id = c.id

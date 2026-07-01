@@ -279,7 +279,7 @@ function renderPhysical(issues, history) {
         <div class="issue-title">${esc(b.title)}</div>
         <div class="issue-author">${esc(b.author)}</div>
         <div class="issue-meta">Issued ${fmtDate(b.issue_date)} · Due ${fmtDate(b.due_date)}
-          ${overdue ? ` · <span style="color:#b91c1c;">Overdue by ${b.days_overdue} day${b.days_overdue!==1?'s':''}${b.accrued_fine ? ` · ₹${b.accrued_fine.toFixed(0)} fine accruing` : ''}</span>` : ''}
+          ${overdue ? ` · <span style="color:#b91c1c;">Overdue by ${b.days_overdue} day${b.days_overdue!==1?'s':''}</span>` : ''}
         </div>
         <div class="issue-meta" id="renew-hint" style="color:#aaa;">Checking renewal…</div>
       </div>
@@ -312,7 +312,7 @@ function renderPhysical(issues, history) {
         <td style="color:#888;font-size:0.85rem;">${fmtDate(h.return_date) || '—'}</td>
         <td style="color:#888;">${h.condition_at_return || '—'}</td>
         <td>${h.fine_total > 0
-          ? `₹${h.fine_total.toFixed(0)} <span style="font-size:0.78rem;color:${h.fine_status==='Overdue'?'#b91c1c':'#aaa'};">(${h.fine_status})</span>`
+          ? `₹${h.fine_total.toFixed(0)} <span style="font-size:0.78rem;color:${h.fine_status==='Unpaid'?'#b91c1c':'#aaa'};">(${h.fine_status})</span>`
           : '<span style="color:#bbb;">—</span>'}</td>
       </tr>`).join('')}
     </tbody>
@@ -370,7 +370,7 @@ function renderFines(fines) {
     <tbody>
       ${fines.map(f => `<tr>
         <td style="font-weight:500;color:#111;">${esc(f.title)}</td>
-        <td style="color:#888;">${f.fine_type === 'Overdue' ? 'Not Returned' : f.fine_type}</td>
+        <td style="color:#888;">${f.fine_type}</td>
         <td style="font-weight:500;color:#111;">₹${f.amount.toFixed(0)}</td>
         <td style="color:#888;font-size:0.85rem;">${fmtDate(f.return_date)}</td>
         <td>${f.status==='Paid'

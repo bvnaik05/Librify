@@ -568,7 +568,6 @@ def get_stats():
 @api_login_required
 def get_overdue():
     db = get_db()
-    fine_per_day = float(user_repository.get_setting('fine_per_day', 5))
     threshold = int(user_repository.get_setting('overdue_suspend_days', 40))
     overdue = db.execute('''
         SELECT bi.id, bi.due_date, bi.issue_date,
@@ -584,15 +583,14 @@ def get_overdue():
         ORDER BY bi.due_date ASC
     ''').fetchall()
 
+    # These are overdue LOANS, not fine records — no fine exists until the book
+    # is returned. We surface days overdue and the escalation state (factual,
+    # derived from member status + days), but no projected fine amount.
     result = []
     for o in overdue:
         row = dict(o)
         days = row['days_overdue'] or 0
-        # Fine accrues automatically, one step per overdue day.
-        row['accrued_fine'] = days * fine_per_day
-        row['suspend_threshold'] = threshold
         row['days_until_suspension'] = max(0, threshold - days)
-        # Escalation state the automation acts on — surfaced so staff can see it.
         if row['member_status'] == 'Suspended' or days >= threshold:
             row['escalation'] = 'Suspended'
         elif days >= threshold * 0.75:
@@ -1011,14 +1009,7 @@ def get_active_issues():
             WHERE bi.status = 'Active'
             ORDER BY bi.due_date ASC
         ''').fetchall()
-
-    result = []
-    for i in issues:
-        row = dict(i)
-        # Auto-accruing fine for still-open overdue loans (0 if not overdue).
-        row['accrued_fine'] = circulation_service.accrued_overdue_fine(row['due_date'])
-        result.append(row)
-    return jsonify(result)
+    return jsonify([dict(i) for i in issues])
 
 
 # ── Acquisition ─────────────────────────────────────────────────
