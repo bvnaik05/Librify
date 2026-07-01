@@ -148,13 +148,19 @@
       return data;
     }
 
-    // Auto-reload when Flask restarts
-    let _serverDown = false;
+    // Auto-reload when Flask restarts.
+    // Never reload while a long operation (e.g. an OCR bill scan) is running —
+    // a mid-flight reload would abort its request and surface a "network error".
+    // Also require two consecutive misses before declaring the server down, so a
+    // single slow heartbeat doesn't trigger a spurious reload.
+    let _downStreak = 0;
     setInterval(async () => {
+      if (window._busy) return;
       try {
         await fetch('/api/session', { cache: 'no-store' });
-        if (_serverDown) { _serverDown = false; location.reload(); }
-      } catch { _serverDown = true; }
+        if (_downStreak >= 2) { location.reload(); }
+        _downStreak = 0;
+      } catch { _downStreak++; }
     }, 1500);
 
     loadSession();

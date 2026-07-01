@@ -83,22 +83,31 @@
 
 {% block scripts %}
 <script>
-async function issueBook() {
+async function issueBook(override = false) {
   const el = document.getElementById('issue-result');
-  try {
-    await api('/circulation/issue', {method:'POST', body:JSON.stringify({
-      copy_id: parseInt(document.getElementById('issue-copy-id').value),
-      member_id: parseInt(document.getElementById('issue-member-id').value)
-    })});
+  const copy_id = parseInt(document.getElementById('issue-copy-id').value);
+  const member_id = parseInt(document.getElementById('issue-member-id').value);
+  // Direct fetch so we can read the 409 reservation-hold flag and offer override.
+  const res = await fetch('/api/circulation/issue', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ copy_id, member_id, override })
+  });
+  const data = await res.json();
+  if (res.ok) {
     el.style.display='block'; el.style.background='#f0fdf4'; el.style.color='#166534';
     el.textContent = 'Issued successfully.';
     document.getElementById('issue-copy-id').value='';
     document.getElementById('issue-member-id').value='';
     loadActive();
-  } catch(e) {
-    el.style.display='block'; el.style.background='#fef2f2'; el.style.color='#7f1d1d';
-    el.textContent = e.message;
+    return;
   }
+  // Reserved for another member — let staff override at the desk.
+  if (res.status === 409 && data.reservation_hold &&
+      confirm(data.error + '\n\nIssue to this member anyway (override reservation)?')) {
+    return issueBook(true);
+  }
+  el.style.display='block'; el.style.background='#fef2f2'; el.style.color='#7f1d1d';
+  el.textContent = data.error || 'Issue failed';
 }
 
 async function returnBook(fineCollected = false) {
@@ -197,12 +206,35 @@ async function loadActive() {
             </td>
             <td style="padding:0.65rem 0;color:#555;">${i.title}</td>
             <td style="padding:0.65rem 0;color:#888;font-size:0.85rem;">${fmtDate(i.issue_date)}</td>
-            <td style="padding:0.65rem 0;color:${i.is_overdue?'#7f1d1d':'#555'};font-weight:${i.is_overdue?'500':'400'};">${fmtDate(i.due_date)}</td>
-            <td style="padding:0.65rem 0;color:#888;font-size:0.8rem;text-align:right;">${i.is_overdue?'Overdue':''}</td>
+            <td style="padding:0.65rem 0;color:${i.is_overdue?'#7f1d1d':'#555'};font-weight:${i.is_overdue?'500':'400'};">${fmtDate(i.due_date)}
+              ${i.renewal_count ? `<br><span style="font-size:0.72rem;color:#aaa;font-weight:400;">renewed ${i.renewal_count}×</span>` : ''}
+            </td>
+            <td style="padding:0.65rem 0;font-size:0.8rem;text-align:right;white-space:nowrap;">
+              ${i.is_overdue?'<span style="color:#7f1d1d;">Overdue</span> ':''}
+              <button onclick="adminRenew(${i.id})" style="padding:0.25rem 0.6rem;background:#fff;color:#333;border:1px solid #d1cfc9;border-radius:4px;font-size:0.78rem;cursor:pointer;font-family:'EB Garamond',Georgia,serif;">Renew</button>
+            </td>
           </tr>
         `).join('')}
       </tbody>
     </table>`;
+}
+
+async function adminRenew(issueId, override=false) {
+  try {
+    const r = await api('/circulation/renew', {
+      method: 'POST',
+      body: JSON.stringify({ issue_id: issueId, override })
+    });
+    showToast(`Renewed — now due ${fmtDate(r.new_due_date)} (${r.renewals_used}/${r.max_renewals})`, 'success');
+    loadActive();
+  } catch (e) {
+    // Fines can never be waived; other blocks can be overridden at the desk.
+    if (!override && !/fine/i.test(e.message) &&
+        confirm(e.message + '\n\nForce renew anyway (staff override)?')) {
+      return adminRenew(issueId, true);
+    }
+    showToast(e.message, 'error');
+  }
 }
 
 function clearFilter() { document.getElementById('filter-member').value=''; loadActive(); }

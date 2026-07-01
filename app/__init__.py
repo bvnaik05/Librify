@@ -1,4 +1,4 @@
-from flask import Flask
+from flask import Flask, request
 from app.config import Config
 from app.database import init_db
 
@@ -19,5 +19,24 @@ def create_app():
     app.register_blueprint(users_bp)
     app.register_blueprint(pages_bp)
     app.register_blueprint(portal_bp)
+
+    @app.before_request
+    def _run_membership_automations():
+        # Unattended upkeep so admin never has to chase members manually:
+        #   1. Escalate overdue loans — auto-suspend past the threshold, and
+        #      auto-reinstate once the debt is cleared.
+        #   2. Keep membership status in step with the expiry date.
+        # Escalation runs first so a fresh reinstatement (→ Active) can then be
+        # flipped to Expired by the expiry sync if the membership has also lapsed.
+        # Static assets are skipped to avoid needless DB work.
+        if request.endpoint == 'static':
+            return
+        from app.repositories import member_repository
+        from app.services import circulation_service, reservation_service
+        circulation_service.run_fine_escalation()
+        # Release reservation holds whose pickup window lapsed, passing the copy
+        # to the next reserver — so a held book never stalls the queue.
+        reservation_service.expire_stale_reservations()
+        member_repository.sync_expired_statuses()
 
     return app

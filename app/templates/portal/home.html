@@ -218,8 +218,16 @@ async function loadHome() {
     (profile.status || 'Active') + ' member · ' + (daysLeft > 0 ? daysLeft + ' days remaining' : 'Membership expired');
   document.getElementById('s-expiry').textContent = fmtDate(profile.membership_expiry) || '—';
   document.getElementById('s-issued').textContent = issues.length || '—';
-  const unpaid = fines.filter(f => f.status === 'Unpaid').reduce((s,f) => s + f.amount, 0);
-  document.getElementById('s-fines').textContent = unpaid > 0 ? '₹' + unpaid.toFixed(0) : '—';
+  // Overdue fine = settled-but-unpaid fines + fine still accruing on open loans.
+  const unpaid   = fines.filter(f => f.status === 'Unpaid').reduce((s,f) => s + f.amount, 0);
+  const accruing = issues.reduce((s,i) => s + (i.accrued_fine || 0), 0);
+  const owed = unpaid + accruing;
+  document.getElementById('s-fines').textContent = owed > 0 ? '₹' + owed.toFixed(0) : '—';
+  if (accruing > 0) {
+    const sub = document.getElementById('membership-status');
+    sub.textContent += ` · ₹${accruing.toFixed(0)} accruing on overdue books`;
+    sub.style.color = '#b91c1c';
+  }
 
   // Build category groups (all books, not just Gutenberg)
   buildCategories(gutRes);

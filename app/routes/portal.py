@@ -362,7 +362,7 @@ def api_profile():
 def api_my_issues():
     db = get_db()
     issues = db.execute('''
-        SELECT bi.id, bi.issue_date, bi.due_date, bi.status,
+        SELECT bi.id, bi.issue_date, bi.due_date, bi.status, bi.renewal_count,
                b.title, b.author, b.isbn,
                CASE WHEN bi.due_date < date('now') AND bi.status='Active'
                     THEN 1 ELSE 0 END as is_overdue,
@@ -373,7 +373,51 @@ def api_my_issues():
         WHERE bi.member_id = ? AND bi.status = 'Active'
         ORDER BY bi.due_date ASC
     ''', (session['member_id'],)).fetchall()
-    return jsonify([dict(i) for i in issues])
+
+    from app.services import circulation_service
+    result = []
+    for i in issues:
+        row = dict(i)
+        # Fine the member is currently accruing on this loan (0 if not overdue).
+        row['accrued_fine'] = circulation_service.accrued_overdue_fine(row['due_date'])
+        result.append(row)
+    return jsonify(result)
+
+def _member_owns_issue(issue_id):
+    """Guard: the loan must exist and belong to the logged-in member."""
+    db = get_db()
+    row = db.execute(
+        'SELECT member_id FROM book_issues WHERE id = ?', (issue_id,)
+    ).fetchone()
+    return bool(row) and row['member_id'] == session.get('member_id')
+
+
+@portal_bp.route('/api/renew-eligibility/<int:issue_id>')
+@api_member_required
+def api_renew_eligibility(issue_id):
+    from app.services import circulation_service
+    if not _member_owns_issue(issue_id):
+        return jsonify({'error': 'Loan not found'}), 404
+    # Members never get override — only the strict online-renewal rules apply.
+    return jsonify(circulation_service.check_renewal_eligibility(issue_id, allow_override=False))
+
+
+@portal_bp.route('/api/renew', methods=['POST'])
+@api_member_required
+def api_renew():
+    from app.services import circulation_service
+    from app.services.circulation_service import RenewalNotAllowed
+    data = request.get_json() or {}
+    issue_id = data.get('issue_id')
+    if not issue_id:
+        return jsonify({'error': 'issue_id required'}), 400
+    if not _member_owns_issue(issue_id):
+        return jsonify({'error': 'Loan not found'}), 404
+    try:
+        return jsonify(circulation_service.renew_book(issue_id, allow_override=False))
+    except RenewalNotAllowed as e:
+        return jsonify({'error': str(e), 'reason': e.reason}), 400
+
 
 @portal_bp.route('/api/my-history')
 @api_member_required
@@ -456,36 +500,29 @@ def api_categories():
     ''').fetchall()
     return jsonify([dict(c) for c in cats])
 
-@portal_bp.route('/api/waitlist', methods=['POST'])
+@portal_bp.route('/api/reserve', methods=['POST'])
 @api_member_required
-def api_join_waitlist():
+def api_reserve():
+    from app.services import reservation_service
     data = request.get_json() or {}
     book_id = data.get('book_id')
     if not book_id:
         return jsonify({'error': 'book_id required'}), 400
-    db = get_db()
-    existing = db.execute(
-        "SELECT id FROM waitlist WHERE book_id=? AND member_id=? AND status='Waiting'",
-        (book_id, session['member_id'])
-    ).fetchone()
-    if existing:
-        return jsonify({'error': 'You are already on the waitlist for this book'}), 400
+    try:
+        return jsonify(reservation_service.reserve(book_id, session['member_id'])), 201
+    except ValueError as e:
+        return jsonify({'error': str(e)}), 400
 
-    # Check if they already have this book issued
-    issued = db.execute('''
-        SELECT bi.id FROM book_issues bi
-        JOIN copies c ON bi.copy_id=c.id
-        WHERE c.book_id=? AND bi.member_id=? AND bi.status='Active'
-    ''', (book_id, session['member_id'])).fetchone()
-    if issued:
-        return jsonify({'error': 'You already have this book issued'}), 400
 
-    db.execute(
-        "INSERT INTO waitlist (book_id, member_id, requested_date, status) VALUES (?,?,date('now'),'Waiting')",
-        (book_id, session['member_id'])
-    )
-    db.commit()
-    return jsonify({'message': 'Added to waitlist'})
+@portal_bp.route('/api/reservations/<int:reservation_id>/cancel', methods=['POST'])
+@api_member_required
+def api_cancel_reservation(reservation_id):
+    from app.services import reservation_service
+    try:
+        # member_id enforces ownership — a member can only cancel their own.
+        return jsonify(reservation_service.cancel(reservation_id, member_id=session['member_id']))
+    except ValueError as e:
+        return jsonify({'error': str(e)}), 400
 
 def _gutenberg_lookup_network(title, author):
     """Call gutendex once and return (gutenberg_id or None)."""
@@ -599,14 +636,9 @@ def api_my_digital_rentals():
     return jsonify([dict(r) for r in rows])
 
 
-@portal_bp.route('/api/my-waitlist')
+@portal_bp.route('/api/my-reservations')
 @api_member_required
-def api_my_waitlist():
-    db = get_db()
-    rows = db.execute('''
-        SELECT w.id, w.requested_date, w.status,
-               b.title, b.author, b.available_copies
-        FROM waitlist w JOIN books b ON w.book_id=b.id
-        WHERE w.member_id=? ORDER BY w.requested_date DESC
-    ''', (session['member_id'],)).fetchall()
+def api_my_reservations():
+    from app.services import reservation_service
+    rows = reservation_service.get_member_reservations(session['member_id'])
     return jsonify([dict(r) for r in rows])

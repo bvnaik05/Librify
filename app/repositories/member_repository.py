@@ -1,5 +1,94 @@
 from app.database import get_db
 
+
+def sync_expired_statuses():
+    """Reconcile membership status with the expiry date.
+
+    Active → Expired once the membership lapses, and Expired → Active again
+    if it was renewed (expiry back in the future). 'Suspended' is a manual
+    admin state and is never touched here. Returns the number of rows changed.
+    """
+    db = get_db()
+    changed = db.execute('''
+        UPDATE members SET status = 'Expired'
+        WHERE status = 'Active' AND membership_expiry < date('now')
+    ''').rowcount
+    changed += db.execute('''
+        UPDATE members SET status = 'Active'
+        WHERE status = 'Expired' AND membership_expiry >= date('now')
+    ''').rowcount
+    if changed:
+        db.commit()
+    return changed
+
+
+def find_members_to_auto_suspend(threshold_days):
+    """Members who have crossed the overdue threshold and should be suspended.
+
+    Targets Active/Expired members (never re-touches an already-Suspended one)
+    who hold at least one active loan that is `threshold_days` or more overdue.
+    """
+    db = get_db()
+    return db.execute('''
+        SELECT DISTINCT m.id, m.member_code, m.first_name, m.last_name,
+               MAX(CAST(julianday('now') - julianday(bi.due_date) AS INTEGER)) AS days_overdue
+        FROM members m
+        JOIN book_issues bi ON bi.member_id = m.id
+        WHERE m.status IN ('Active', 'Expired')
+          AND m.auto_suspended = 0
+          AND bi.status = 'Active'
+          AND julianday('now') - julianday(bi.due_date) >= ?
+        GROUP BY m.id
+    ''', (threshold_days,)).fetchall()
+
+
+def find_members_to_auto_reinstate(threshold_days):
+    """Auto-suspended members whose escalation cause has been resolved:
+    no loan is still past the threshold AND no unpaid fines remain."""
+    db = get_db()
+    return db.execute('''
+        SELECT m.id, m.member_code, m.first_name, m.last_name
+        FROM members m
+        WHERE m.auto_suspended = 1
+          AND m.status = 'Suspended'
+          AND NOT EXISTS (
+              SELECT 1 FROM book_issues bi
+              WHERE bi.member_id = m.id AND bi.status = 'Active'
+                AND julianday('now') - julianday(bi.due_date) >= ?
+          )
+          AND NOT EXISTS (
+              SELECT 1 FROM fines f
+              WHERE f.member_id = m.id AND f.status = 'Unpaid'
+          )
+    ''', (threshold_days,)).fetchall()
+
+
+def set_auto_suspended(member_ids):
+    if not member_ids:
+        return
+    db = get_db()
+    placeholders = ','.join('?' * len(member_ids))
+    db.execute(
+        f"UPDATE members SET status = 'Suspended', auto_suspended = 1 "
+        f"WHERE id IN ({placeholders})",
+        tuple(member_ids)
+    )
+    db.commit()
+
+
+def clear_auto_suspended(member_ids):
+    if not member_ids:
+        return
+    db = get_db()
+    placeholders = ','.join('?' * len(member_ids))
+    db.execute(
+        f"UPDATE members SET status = 'Active', auto_suspended = 0 "
+        f"WHERE id IN ({placeholders})",
+        tuple(member_ids)
+    )
+    db.commit()
+
+
 def get_all_members():
     db = get_db()
     return db.execute('''
@@ -53,55 +142,4 @@ def get_member_history(member_id):
     ''', (member_id,)).fetchall()
 
 
-def add_to_waitlist(book_id, member_id):
-    db = get_db()
-    existing = db.execute('''
-        SELECT id FROM waitlist 
-        WHERE book_id = ? AND member_id = ? AND status = 'Waiting'
-    ''', (book_id, member_id)).fetchone()
-    if existing:
-        raise ValueError("Member is already on waitlist for this book")
-    db.execute('''
-        INSERT INTO waitlist (book_id, member_id, requested_date, status)
-        VALUES (?, ?, date('now'), 'Waiting')
-    ''', (book_id, member_id))
-    db.commit()
-
-def get_waitlist_for_book(book_id):
-    db = get_db()
-    return db.execute('''
-        SELECT w.id, w.requested_date, w.status,
-               m.first_name, m.last_name, m.member_code, m.phone
-        FROM waitlist w
-        JOIN members m ON w.member_id = m.id
-        WHERE w.book_id = ?
-        ORDER BY w.requested_date ASC
-    ''', (book_id,)).fetchall()
-
-def get_member_waitlist(member_id):
-    db = get_db()
-    return db.execute('''
-        SELECT w.id, w.requested_date, w.status,
-               b.title, b.isbn, b.available_copies
-        FROM waitlist w
-        JOIN books b ON w.book_id = b.id
-        WHERE w.member_id = ?
-        ORDER BY w.requested_date DESC
-    ''', (member_id,)).fetchall()
-
-def notify_next_on_waitlist(book_id):
-    db = get_db()
-    next_in_line = db.execute('''
-        SELECT id FROM waitlist
-        WHERE book_id = ? AND status = 'Waiting'
-        ORDER BY requested_date ASC
-        LIMIT 1
-    ''', (book_id,)).fetchone()
-    if next_in_line:
-        db.execute(
-            "UPDATE waitlist SET status = 'Notified' WHERE id = ?",
-            (next_in_line['id'],)
-        )
-        db.commit()
-        return True
-    return False
+# Reservation storage now lives in app/repositories/reservation_repository.py.

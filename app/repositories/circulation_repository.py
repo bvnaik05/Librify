@@ -1,4 +1,5 @@
 from app.database import get_db
+from datetime import date
 
 def get_available_copies(book_id):
     db = get_db()
@@ -69,6 +70,34 @@ def create_return(issue_id, return_date, condition_at_return,
     ''', (copy_id,))
     db.commit()
 
+def renew_issue(issue_id, new_due_date):
+    """Extend an active loan: push out the due date, bump the renewal counter."""
+    db = get_db()
+    db.execute('''
+        UPDATE book_issues
+        SET due_date = ?,
+            renewal_count = renewal_count + 1,
+            last_renewed_date = ?
+        WHERE id = ?
+    ''', (new_due_date, date.today().isoformat(), issue_id))
+    db.commit()
+
+
+def get_book_id_for_copy(copy_id):
+    db = get_db()
+    row = db.execute('SELECT book_id FROM copies WHERE id = ?', (copy_id,)).fetchone()
+    return row['book_id'] if row else None
+
+
+def get_available_copies_count(book_id):
+    db = get_db()
+    result = db.execute(
+        "SELECT COUNT(*) as count FROM copies WHERE book_id = ? AND status = 'Available'",
+        (book_id,)
+    ).fetchone()
+    return result['count'] if result else 0
+
+
 def get_member_issues(member_id):
     db = get_db()
     return db.execute('''
@@ -89,7 +118,7 @@ def record_fine(return_id, member_id, fine_type, amount, status='Unpaid', collec
         (return_id, member_id, fine_type, amount, status, paid_date, collected_by)
         VALUES (?, ?, ?, ?, ?, ?, ?)
     ''', (return_id, member_id, fine_type, amount, status,
-          __import__('datetime').date.today().isoformat() if status == 'Paid' else None,
+          date.today().isoformat() if status == 'Paid' else None,
           collected_by))
     db.commit()
 

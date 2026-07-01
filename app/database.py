@@ -6,10 +6,16 @@ def get_db():
     # If no connection exists for this request, create one
     if 'db' not in g:
         g.db = sqlite3.connect(
-            current_app.config['DATABASE']
+            current_app.config['DATABASE'],
+            timeout=30,           # wait up to 30s for a lock instead of failing
         )
         # Return rows as dictionaries instead of tuples
         g.db.row_factory = sqlite3.Row
+        # WAL lets readers and a writer work concurrently (needed now the dev
+        # server is threaded); busy_timeout makes any writer wait for the lock
+        # rather than raising "database is locked".
+        g.db.execute('PRAGMA journal_mode = WAL')
+        g.db.execute('PRAGMA busy_timeout = 30000')
     return g.db
 
 def close_db(e=None):

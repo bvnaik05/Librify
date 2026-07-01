@@ -1,4 +1,5 @@
 from app.repositories import member_repository
+from app.database import get_db
 import uuid
 from datetime import date, timedelta
 
@@ -15,6 +16,16 @@ def add_member(data):
     if not data.get('phone'):
         raise ValueError("Phone number is required")
 
+    # Normalise email: store NULL rather than '' so the UNIQUE
+    # constraint doesn't collide across members without an email.
+    email = (data.get('email') or '').strip() or None
+    if email:
+        existing = get_db().execute(
+            'SELECT id FROM members WHERE email = ?', (email,)
+        ).fetchone()
+        if existing:
+            raise ValueError(f"A member with the email '{email}' already exists")
+
     # Auto-generate member code — LIB + 6 random characters
     member_code = 'LIB' + uuid.uuid4().hex[:6].upper()
 
@@ -24,10 +35,10 @@ def add_member(data):
 
     member_repository.add_member(
         member_code=member_code,
-        first_name=data['first_name'],
-        last_name=data['last_name'],
-        email=data.get('email'),
-        phone=data['phone'],
+        first_name=data['first_name'].strip(),
+        last_name=data['last_name'].strip(),
+        email=email,
+        phone=data['phone'].strip(),
         membership_start=start.isoformat(),
         membership_expiry=expiry.isoformat()
     )
@@ -37,11 +48,4 @@ def add_member(data):
 def get_member_history(member_id):
     return member_repository.get_member_history(member_id)
 
-def join_waitlist(book_id, member_id):
-    member_repository.add_to_waitlist(book_id, member_id)
-
-def get_waitlist_for_book(book_id):
-    return member_repository.get_waitlist_for_book(book_id)
-
-def get_member_waitlist(member_id):
-    return member_repository.get_member_waitlist(member_id)
+# Reservations are handled by app/services/reservation_service.py.

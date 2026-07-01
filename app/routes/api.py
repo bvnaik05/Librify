@@ -2,7 +2,9 @@ from flask import Blueprint, jsonify, session, request
 from app.repositories import book_repository, member_repository
 from app.repositories import circulation_repository, user_repository
 from app.services import circulation_service, member_service, acquisition_service
-from app.services.circulation_service import OverdueFineRequired
+from app.services import reservation_service
+from app.services.circulation_service import OverdueFineRequired, RenewalNotAllowed
+from app.services.reservation_service import ReservationHold
 from app.database import get_db
 from app.utils import api_login_required, admin_required, require_fields, validate_enum
 from datetime import date, timedelta
@@ -566,11 +568,14 @@ def get_stats():
 @api_login_required
 def get_overdue():
     db = get_db()
+    fine_per_day = float(user_repository.get_setting('fine_per_day', 5))
+    threshold = int(user_repository.get_setting('overdue_suspend_days', 40))
     overdue = db.execute('''
         SELECT bi.id, bi.due_date, bi.issue_date,
                m.first_name, m.last_name, m.member_code, m.phone,
+               m.status as member_status,
                b.title, b.isbn,
-               (julianday('now') - julianday(bi.due_date)) as days_overdue
+               CAST(julianday('now') - julianday(bi.due_date) AS INTEGER) as days_overdue
         FROM book_issues bi
         JOIN members m ON bi.member_id = m.id
         JOIN copies c ON bi.copy_id = c.id
@@ -578,7 +583,24 @@ def get_overdue():
         WHERE bi.status = 'Active' AND bi.due_date < date('now')
         ORDER BY bi.due_date ASC
     ''').fetchall()
-    return jsonify([dict(o) for o in overdue])
+
+    result = []
+    for o in overdue:
+        row = dict(o)
+        days = row['days_overdue'] or 0
+        # Fine accrues automatically, one step per overdue day.
+        row['accrued_fine'] = days * fine_per_day
+        row['suspend_threshold'] = threshold
+        row['days_until_suspension'] = max(0, threshold - days)
+        # Escalation state the automation acts on — surfaced so staff can see it.
+        if row['member_status'] == 'Suspended' or days >= threshold:
+            row['escalation'] = 'Suspended'
+        elif days >= threshold * 0.75:
+            row['escalation'] = 'Final notice'
+        else:
+            row['escalation'] = 'Overdue'
+        result.append(row)
+    return jsonify(result)
 
 
 # ── Members ─────────────────────────────────────────────────────
@@ -633,8 +655,15 @@ def update_member(member_id):
     if not m:
         return jsonify({'error': 'Member not found'}), 404
     db = get_db()
-    phone = data.get('phone', m['phone'])
-    email = data.get('email', m['email'])
+    phone = (data.get('phone', m['phone']) or '').strip() or None
+    # Normalise email to NULL when blank so it doesn't collide on the UNIQUE index.
+    email = (data.get('email', m['email']) or '').strip() or None
+    if email:
+        clash = db.execute(
+            'SELECT id FROM members WHERE email = ? AND id != ?', (email, member_id)
+        ).fetchone()
+        if clash:
+            return jsonify({'error': f"Another member already uses the email '{email}'"}), 400
     db.execute(
         'UPDATE members SET phone = ?, email = ? WHERE id = ?',
         (phone, email, member_id)
@@ -664,7 +693,12 @@ def reinstate_member(member_id):
     if not m:
         return jsonify({'error': 'Member not found'}), 404
     db = get_db()
-    db.execute("UPDATE members SET status = 'Active' WHERE id = ?", (member_id,))
+    # Clear the automation flag too, so a manual reinstatement isn't treated as
+    # an auto-suspension that the escalation agent would later reverse or re-log.
+    db.execute(
+        "UPDATE members SET status = 'Active', auto_suspended = 0 WHERE id = ?",
+        (member_id,)
+    )
     db.commit()
     user_repository.log_action(_uid(), 'REINSTATE_MEMBER', 'member', member_id)
     return jsonify({'message': 'Member reinstated'})
@@ -712,16 +746,50 @@ def get_member_fines(member_id):
     return jsonify([dict(f) for f in fines])
 
 
-@api_bp.route('/members/<int:member_id>/waitlist', methods=['POST'])
+# ── Reservations ────────────────────────────────────────────────
+
+@api_bp.route('/reservations')
 @api_login_required
-def join_waitlist(member_id):
+def get_reservations():
+    """Every outstanding reservation across the library (admin overview)."""
+    rows = reservation_service.get_all_active_reservations()
+    return jsonify([dict(r) for r in rows])
+
+
+@api_bp.route('/books/<int:book_id>/reservations')
+@api_login_required
+def get_book_reservations(book_id):
+    """Ordered reservation queue for a single title."""
+    rows = reservation_service.get_book_queue(book_id)
+    return jsonify([dict(r) for r in rows])
+
+
+@api_bp.route('/members/<int:member_id>/reserve', methods=['POST'])
+@api_login_required
+def reserve_for_member(member_id):
+    """Admin places a reservation on behalf of a member."""
     data = request.get_json() or {}
     err = require_fields(data, 'book_id')
     if err:
         return err
     try:
-        member_repository.add_to_waitlist(data['book_id'], member_id)
-        return jsonify({'message': 'Added to waitlist'})
+        result = reservation_service.reserve(data['book_id'], member_id)
+        user_repository.log_action(
+            _uid(), 'RESERVE_BOOK', 'book', data['book_id'],
+            f"Member ID: {member_id}, queue position {result['position']}"
+        )
+        return jsonify(result), 201
+    except ValueError as e:
+        return jsonify({'error': str(e)}), 400
+
+
+@api_bp.route('/reservations/<int:reservation_id>/cancel', methods=['POST'])
+@api_login_required
+def cancel_reservation(reservation_id):
+    try:
+        result = reservation_service.cancel(reservation_id)
+        user_repository.log_action(_uid(), 'CANCEL_RESERVATION', 'reservation', reservation_id)
+        return jsonify(result)
     except ValueError as e:
         return jsonify({'error': str(e)}), 400
 
@@ -781,17 +849,22 @@ def issue_book():
     err = require_fields(data, 'copy_id', 'member_id')
     if err:
         return err
+    override = bool(data.get('override', False))
     try:
         circulation_service.issue_book(
             copy_id=data['copy_id'],
             member_id=data['member_id'],
-            issued_by=_uid()
+            issued_by=_uid(),
+            allow_override=override
         )
         user_repository.log_action(
             _uid(), 'ISSUE_BOOK', 'copy', data['copy_id'],
-            f"Member ID: {data['member_id']}"
+            f"Member ID: {data['member_id']}" + (", reservation override" if override else "")
         )
         return jsonify({'message': 'Book issued successfully'})
+    except ReservationHold as e:
+        # Held for another reserver — surface a flag so staff can choose to override.
+        return jsonify({'error': str(e), 'reservation_hold': True}), 409
     except ValueError as e:
         return jsonify({'error': str(e)}), 400
 
@@ -836,6 +909,35 @@ def return_book():
         }), 402
     except ValueError as e:
         return jsonify({'error': str(e)}), 400
+
+
+@api_bp.route('/circulation/renew/<int:issue_id>/eligibility')
+@api_login_required
+def renew_eligibility(issue_id):
+    override = request.args.get('override') in ('1', 'true', 'True')
+    verdict = circulation_service.check_renewal_eligibility(issue_id, allow_override=override)
+    return jsonify(verdict)
+
+
+@api_bp.route('/circulation/renew', methods=['POST'])
+@api_login_required
+def renew_book_route():
+    data = request.get_json() or {}
+    err = require_fields(data, 'issue_id')
+    if err:
+        return err
+    override = bool(data.get('override', False))
+    try:
+        result = circulation_service.renew_book(data['issue_id'], allow_override=override)
+        user_repository.log_action(
+            _uid(), 'RENEW_BOOK', 'issue', data['issue_id'],
+            f"New due: {result['new_due_date']}, "
+            f"renewal {result['renewals_used']}/{result['max_renewals']}"
+            + (", staff override" if override else "")
+        )
+        return jsonify(result)
+    except RenewalNotAllowed as e:
+        return jsonify({'error': str(e), 'reason': e.reason}), 400
 
 
 @api_bp.route('/circulation/fines')
@@ -885,7 +987,7 @@ def get_active_issues():
     db = get_db()
     if member_id:
         issues = db.execute('''
-            SELECT bi.id, bi.issue_date, bi.due_date,
+            SELECT bi.id, bi.issue_date, bi.due_date, bi.renewal_count,
                    m.first_name, m.last_name, m.member_code,
                    b.title, c.id as copy_id,
                    CASE WHEN bi.due_date < date('now') THEN 1 ELSE 0 END as is_overdue
@@ -898,7 +1000,7 @@ def get_active_issues():
         ''', (member_id,)).fetchall()
     else:
         issues = db.execute('''
-            SELECT bi.id, bi.issue_date, bi.due_date,
+            SELECT bi.id, bi.issue_date, bi.due_date, bi.renewal_count,
                    m.first_name, m.last_name, m.member_code,
                    b.title, c.id as copy_id,
                    CASE WHEN bi.due_date < date('now') THEN 1 ELSE 0 END as is_overdue
@@ -909,7 +1011,14 @@ def get_active_issues():
             WHERE bi.status = 'Active'
             ORDER BY bi.due_date ASC
         ''').fetchall()
-    return jsonify([dict(i) for i in issues])
+
+    result = []
+    for i in issues:
+        row = dict(i)
+        # Auto-accruing fine for still-open overdue loans (0 if not overdue).
+        row['accrued_fine'] = circulation_service.accrued_overdue_fine(row['due_date'])
+        result.append(row)
+    return jsonify(result)
 
 
 # ── Acquisition ─────────────────────────────────────────────────

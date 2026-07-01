@@ -172,7 +172,8 @@ async function loadOverdue() {
       due_date: r.due_date,
       days_late: Math.floor(r.days_overdue),
       fine_type: 'Not Returned',
-      amount: null
+      amount: r.accrued_fine,          // auto-accruing fine, not yet finalised
+      escalation: r.escalation         // Overdue / Final notice / Suspended
     })),
     ...fines.map(f => ({
       member: f.first_name + ' ' + f.last_name,
@@ -181,9 +182,17 @@ async function loadOverdue() {
       due_date: f.due_date,
       days_late: f.due_date && f.return_date ? Math.max(0, daysBetween(f.due_date, f.return_date)) : null,
       fine_type: f.fine_type === 'Overdue' ? 'Not Returned' : f.fine_type,
-      amount: f.amount
+      amount: f.amount,
+      escalation: null
     }))
   ];
+
+  const escBadge = (e) => {
+    if (!e) return '';
+    const colors = { 'Suspended': '#7f1d1d', 'Final notice': '#b45309', 'Overdue': '#888' };
+    const bg     = { 'Suspended': '#fef2f2', 'Final notice': '#fffbeb', 'Overdue': '#f5f4f0' };
+    return `<span style="font-size:0.68rem;padding:0.1rem 0.45rem;border-radius:20px;color:${colors[e]||'#888'};background:${bg[e]||'#f5f4f0'};">${e}</span>`;
+  };
 
   document.getElementById('overdue-table').innerHTML = `
     <table style="width:100%;border-collapse:collapse;font-size:0.875rem;">
@@ -196,7 +205,7 @@ async function loadOverdue() {
           <td style="padding:0.6rem 0;color:#555;">${r.title}</td>
           <td style="padding:0.6rem 0;color:#b91c1c;">${fmtDate(r.due_date)}</td>
           <td style="padding:0.6rem 0;font-weight:500;color:#111;">${r.days_late != null ? r.days_late : '—'}</td>
-          <td style="padding:0.6rem 0;color:#888;">${r.fine_type}</td>
+          <td style="padding:0.6rem 0;color:#888;">${r.fine_type} ${escBadge(r.escalation)}</td>
           <td style="padding:0.6rem 0;font-weight:500;color:#111;">${r.amount != null ? '₹'+r.amount.toFixed(0) : '—'}</td>
         </tr>`).join('')}
       </tbody>

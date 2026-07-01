@@ -11,6 +11,9 @@ VALID_SETTINGS = {
     'max_books_per_member': int,
     'damage_fine_fair': float,
     'damage_fine_poor': float,
+    'max_renewals': int,
+    'overdue_suspend_days': int,
+    'reservation_hold_days': int,
 }
 
 

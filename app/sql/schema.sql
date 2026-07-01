@@ -45,7 +45,8 @@ CREATE TABLE members (
     phone TEXT,
     membership_start DATE NOT NULL,
     membership_expiry DATE NOT NULL,
-    status TEXT DEFAULT 'Active'  -- Active / Suspended / Expired
+    status TEXT DEFAULT 'Active',  -- Active / Suspended / Expired
+    auto_suspended INTEGER DEFAULT 0  -- 1 = suspended by the escalation automation
 );
 
 -- Staff and admin accounts (NOT members)
@@ -66,7 +67,9 @@ CREATE TABLE book_issues (
     issued_by INTEGER NOT NULL REFERENCES users(id),
     issue_date DATE NOT NULL,
     due_date DATE NOT NULL,
-    status TEXT DEFAULT 'Active'  -- Active / Returned
+    status TEXT DEFAULT 'Active',  -- Active / Returned
+    renewal_count INTEGER DEFAULT 0,     -- number of online renewals used
+    last_renewed_date DATE               -- date of the most recent renewal
 );
 
 -- Records every return event
@@ -111,13 +114,16 @@ CREATE TABLE book_discards (
     notes TEXT
 );
 
--- Member interest in unavailable books
+-- Book reservations — a member's claim on a title that is unavailable now.
+-- (Historically named "waitlist"; the table name is kept for data continuity.)
 CREATE TABLE waitlist (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     book_id INTEGER NOT NULL REFERENCES books(id),
     member_id INTEGER NOT NULL REFERENCES members(id),
     requested_date DATE NOT NULL,
-    status TEXT DEFAULT 'Waiting',  -- Waiting / Notified / Fulfilled
+    status TEXT DEFAULT 'Waiting',  -- Waiting / Notified / Fulfilled / Cancelled / Expired
+    notified_date DATE,             -- when a copy was held for this member
+    expiry_date DATE,               -- pickup deadline while Notified
     UNIQUE(book_id, member_id)  -- one entry per member per book
 );
 
@@ -146,15 +152,40 @@ INSERT INTO library_settings (key, value, description) VALUES
     ('fine_per_day', '5', 'Fine amount in rupees per overdue day'),
     ('max_books_per_member', '3', 'Maximum books a member can have issued at once'),
     ('damage_fine_fair', '50', 'Fine in rupees when book is returned in Fair condition (was Good)'),
-    ('damage_fine_poor', '150', 'Fine in rupees when book is returned in Poor condition');
+    ('damage_fine_poor', '150', 'Fine in rupees when book is returned in Poor condition'),
+    ('max_renewals', '2', 'Maximum times a member can renew a book online before returning it'),
+    ('overdue_suspend_days', '40', 'Days overdue after which a member is automatically suspended'),
+    ('reservation_hold_days', '3', 'Days a returned copy is held for the next reserver before the reservation expires');
 
 -- Cache of fetched + cleaned Gutenberg book HTML (avoids re-fetching on every open)
+-- gutenberg_id is nullable: some books are resolved via title/author search
+-- without a known Gutenberg id.
 CREATE TABLE IF NOT EXISTS book_content_cache (
     book_id      INTEGER PRIMARY KEY REFERENCES books(id),
-    gutenberg_id INTEGER NOT NULL,
+    gutenberg_id INTEGER,
     html         TEXT NOT NULL,
     chapters     TEXT NOT NULL,
     cached_at    DATETIME DEFAULT CURRENT_TIMESTAMP
+);
+
+-- Cache of fetched book descriptions + author bios (Wikipedia / Google Books)
+CREATE TABLE IF NOT EXISTS book_meta_cache (
+    book_id     INTEGER PRIMARY KEY REFERENCES books(id),
+    description TEXT,
+    author_bio  TEXT,
+    cached_at   DATETIME DEFAULT CURRENT_TIMESTAMP
+);
+
+-- Member digital (e-book) rentals from the portal
+CREATE TABLE IF NOT EXISTS digital_rentals (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    member_id    INTEGER NOT NULL REFERENCES members(id),
+    book_id      INTEGER NOT NULL REFERENCES books(id),
+    gutenberg_id INTEGER,
+    rental_start DATE NOT NULL,
+    rental_end   DATE NOT NULL,
+    amount       REAL NOT NULL DEFAULT 15.0,
+    status       TEXT NOT NULL DEFAULT 'Active'  -- Active / Expired
 );
 
 -- Audit trail for all significant actions

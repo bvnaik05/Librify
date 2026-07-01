@@ -610,6 +610,9 @@ async function runScan() {
   const fd = new FormData();
   fd.append('bill', _billFile);
 
+  // Pause the connection-watcher's auto-reload while OCR runs (can take a while
+  // on real photos) so it can't abort this request.
+  window._busy = true;
   try {
     const res = await fetch('/api/books/scan-bill', { method: 'POST', body: fd });
     const data = await res.json();
@@ -622,6 +625,8 @@ async function runScan() {
     showBillStep('results');
   } catch(e) {
     showBillError('Network error: ' + e.message);
+  } finally {
+    window._busy = false;
   }
 }
 

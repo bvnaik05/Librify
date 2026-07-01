@@ -97,6 +97,7 @@
 <div class="tabs">
   <button class="tab-btn active" onclick="switchTab('ebooks',this)">eBooks Reading</button>
   <button class="tab-btn" onclick="switchTab('physical',this)">Physical Books</button>
+  <button class="tab-btn" onclick="switchTab('reservations',this)">Reservations</button>
   <button class="tab-btn" onclick="switchTab('fines',this)">Fines</button>
 </div>
 
@@ -113,6 +114,11 @@
   <!-- Past history -->
   <div style="font-size:0.72rem;color:#aaa;text-transform:uppercase;letter-spacing:.06em;margin-bottom:0.75rem;">Past Loans</div>
   <div class="card" style="overflow:hidden;"><div id="history-table"></div></div>
+</div>
+
+<!-- Reservations tab -->
+<div id="tab-reservations" style="display:none;">
+  <div id="reservations-list"></div>
 </div>
 
 <!-- Fines tab -->
@@ -142,6 +148,47 @@ async function init() {
   renderEbooks(ebooks);
   renderPhysical(issues, history);
   renderFines(fines);
+  loadReservations();
+}
+
+// ── Reservations ──────────────────────────────────────────────────
+async function loadReservations() {
+  let rows = [];
+  try { rows = await papi('/api/my-reservations'); } catch(e) {}
+  const el = document.getElementById('reservations-list');
+  const active = rows.filter(r => r.status === 'Waiting' || r.status === 'Notified');
+  if (!rows.length) {
+    el.innerHTML = '<div class="empty-msg">No reservations. Reserve unavailable books from the <a href="/portal/catalogue">catalogue →</a></div>';
+    return;
+  }
+  el.innerHTML = rows.map(r => {
+    const ready = r.status === 'Notified';
+    const activeRes = ready || r.status === 'Waiting';
+    const badge = ready
+      ? `<span class="issue-badge badge-active">Ready to collect${r.expiry_date ? ' · by ' + fmtDate(r.expiry_date) : ''}</span>`
+      : r.status === 'Waiting'
+        ? `<span class="issue-badge badge-returned">#${r.position} in queue</span>`
+        : `<span class="issue-badge badge-returned">${r.status}</span>`;
+    return `<div class="issue-card" style="margin-bottom:0.75rem;">
+      <div class="issue-info">
+        <div class="issue-title">${esc(r.title)}</div>
+        <div class="issue-author">${esc(r.author||'')}</div>
+        <div class="issue-meta">Reserved ${fmtDate(r.requested_date)}${ready ? ' · a copy is held for you' : ''}</div>
+      </div>
+      <div style="display:flex;flex-direction:column;align-items:flex-end;gap:0.5rem;">
+        ${badge}
+        ${activeRes ? `<button class="ebook-btn" onclick="cancelReservation(${r.id})">Cancel</button>` : ''}
+      </div>
+    </div>`;
+  }).join('');
+}
+
+async function cancelReservation(id) {
+  try {
+    await papi('/api/reservations/' + id + '/cancel', { method: 'POST' });
+    showToast('Reservation cancelled');
+    loadReservations();
+  } catch (e) { showToast(e.message, 'error'); }
 }
 
 // ── eBooks ────────────────────────────────────────────────────────
@@ -232,13 +279,19 @@ function renderPhysical(issues, history) {
         <div class="issue-title">${esc(b.title)}</div>
         <div class="issue-author">${esc(b.author)}</div>
         <div class="issue-meta">Issued ${fmtDate(b.issue_date)} · Due ${fmtDate(b.due_date)}
-          ${overdue ? ` · <span style="color:#b91c1c;">Overdue by ${b.days_overdue} day${b.days_overdue!==1?'s':''}</span>` : ''}
+          ${overdue ? ` · <span style="color:#b91c1c;">Overdue by ${b.days_overdue} day${b.days_overdue!==1?'s':''}${b.accrued_fine ? ` · ₹${b.accrued_fine.toFixed(0)} fine accruing` : ''}</span>` : ''}
         </div>
+        <div class="issue-meta" id="renew-hint" style="color:#aaa;">Checking renewal…</div>
       </div>
-      <span class="issue-badge ${overdue ? 'badge-overdue' : 'badge-active'}">
-        ${overdue ? 'Overdue' : 'Active'}
-      </span>
+      <div style="display:flex;flex-direction:column;align-items:flex-end;gap:0.5rem;">
+        <span class="issue-badge ${overdue ? 'badge-overdue' : 'badge-active'}">
+          ${overdue ? 'Overdue' : 'Active'}
+        </span>
+        <button class="ebook-btn primary" id="renew-btn" style="display:none;"
+                onclick="renewLoan(${b.id})">Renew</button>
+      </div>
     </div>`;
+    loadRenewState(b.id);
   }
 
   // Past loans table
@@ -264,6 +317,43 @@ function renderPhysical(issues, history) {
       </tr>`).join('')}
     </tbody>
   </table>`;
+}
+
+// ── Renewal ───────────────────────────────────────────────────────
+async function loadRenewState(issueId) {
+  const hint = document.getElementById('renew-hint');
+  const btn  = document.getElementById('renew-btn');
+  if (!hint || !btn) return;
+  try {
+    const v = await papi('/api/renew-eligibility/' + issueId);
+    if (v.eligible) {
+      hint.textContent = `Renewable · ${v.renewals_remaining} of ${v.max_renewals} renewals left`;
+      hint.style.color = '#1a6b3c';
+      btn.style.display = '';
+    } else {
+      hint.textContent = v.message;
+      hint.style.color = '#b91c1c';
+      btn.style.display = 'none';
+    }
+  } catch (e) {
+    hint.style.display = 'none';
+  }
+}
+
+async function renewLoan(issueId) {
+  const btn = document.getElementById('renew-btn');
+  if (btn) { btn.textContent = 'Renewing…'; btn.disabled = true; }
+  try {
+    const r = await papi('/api/renew', {
+      method: 'POST',
+      body: JSON.stringify({ issue_id: issueId })
+    });
+    showToast(`Renewed — now due ${fmtDate(r.new_due_date)}`, 'success');
+    init();  // refresh cards
+  } catch (e) {
+    showToast(e.message, 'error');
+    if (btn) { btn.textContent = 'Renew'; btn.disabled = false; }
+  }
 }
 
 // ── Fines ─────────────────────────────────────────────────────────
@@ -293,7 +383,7 @@ function renderFines(fines) {
 
 // ── Tabs ──────────────────────────────────────────────────────────
 function switchTab(name, btn) {
-  ['ebooks','physical','fines'].forEach(t => {
+  ['ebooks','physical','reservations','fines'].forEach(t => {
     document.getElementById('tab-' + t).style.display = t === name ? '' : 'none';
   });
   document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
