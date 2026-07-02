@@ -1012,6 +1012,42 @@ def get_active_issues():
     return jsonify([dict(i) for i in issues])
 
 
+@api_bp.route('/circulation/returns')
+@api_login_required
+def get_recent_returns():
+    """Past returns, newest first — the history of books coming back to the
+    shelf, with who returned it, when, its condition and any fine charged."""
+    member_id = request.args.get('member_id')
+    limit = min(int(request.args.get('limit', 100)), 500)
+    db = get_db()
+    params = []
+    where = ''
+    if member_id:
+        where = 'WHERE bi.member_id = ?'
+        params.append(member_id)
+    params.append(limit)
+    rows = db.execute(f'''
+        SELECT br.id, br.return_date, br.condition_at_return, br.notes,
+               bi.issue_date, bi.due_date,
+               m.first_name, m.last_name, m.member_code,
+               b.title, b.author,
+               CASE WHEN br.return_date > bi.due_date THEN 1 ELSE 0 END as was_late,
+               COALESCE(SUM(f.amount), 0) as fine_amount,
+               COALESCE(SUM(CASE WHEN f.status='Unpaid' THEN f.amount ELSE 0 END), 0) as fine_unpaid
+        FROM book_returns br
+        JOIN book_issues bi ON br.issue_id = bi.id
+        JOIN members m ON bi.member_id = m.id
+        JOIN copies c ON bi.copy_id = c.id
+        JOIN books b ON c.book_id = b.id
+        LEFT JOIN fines f ON f.return_id = br.id
+        {where}
+        GROUP BY br.id
+        ORDER BY br.return_date DESC, br.id DESC
+        LIMIT ?
+    ''', params).fetchall()
+    return jsonify([dict(r) for r in rows])
+
+
 # ── Acquisition ─────────────────────────────────────────────────
 
 @api_bp.route('/acquisition/donate', methods=['POST'])

@@ -1,4 +1,5 @@
-from flask import Blueprint, render_template, request, session, jsonify, redirect, url_for, Response
+from functools import wraps
+from flask import Blueprint, render_template, request, session, jsonify, redirect, url_for, Response, current_app
 from app.database import get_db
 import urllib.request, json as _json, re as _re
 
@@ -8,12 +9,47 @@ portal_bp = Blueprint('portal', __name__, url_prefix='/portal')
 # ── Auth helpers ──────────────────────────────────────────────────
 
 def member_login_required(f):
-    # Auth bypassed — dummy landing page active
-    return f
+    @wraps(f)
+    def wrapper(*args, **kwargs):
+        if 'member_id' not in session:
+            return redirect(url_for('portal.login', next=request.path))
+        return f(*args, **kwargs)
+    return wrapper
 
 def api_member_required(f):
-    # Auth bypassed — dummy landing page active
-    return f
+    @wraps(f)
+    def wrapper(*args, **kwargs):
+        if 'member_id' not in session:
+            return jsonify({'error': 'Not signed in'}), 401
+        return f(*args, **kwargs)
+    return wrapper
+
+
+def _establish_session(member):
+    """Log a member in. session.permanent + Flask's rolling cookie refresh
+    keeps them signed in until they explicitly sign out."""
+    session.clear()
+    session.permanent = True
+    session['member_id'] = member['id']
+    session['member_name'] = member['name']
+    session['member_code'] = member['member_code']
+    if member.get('avatar_url'):
+        session['member_avatar'] = member['avatar_url']
+
+
+def _get_setting(key, default):
+    """Mirrors circulation_service._get_setting — a fine record only exists
+    once a book is returned, so member-facing screens that need to show a
+    projected fine for a still-active overdue loan compute it from this
+    setting rather than waiting for a DB row that doesn't exist yet."""
+    from app.repositories import user_repository
+    val = user_repository.get_setting(key)
+    if val is None:
+        return default
+    try:
+        return type(default)(val)
+    except (ValueError, TypeError):
+        return default
 
 
 # ── Pages ─────────────────────────────────────────────────────────
@@ -28,19 +64,15 @@ def index():
 def login():
     if 'member_id' in session:
         return redirect(url_for('portal.home'))
-    return render_template('portal/login.html')
+    return render_template(
+        'portal/login.html',
+        google_client_id=current_app.config.get('GOOGLE_CLIENT_ID', ''),
+        mode=request.args.get('mode', 'signin'),
+    )
 
 @portal_bp.route('/home')
 @member_login_required
 def home():
-    # Inject a dummy member session so API calls work without real login
-    if 'member_id' not in session:
-        db = get_db()
-        first = db.execute('SELECT id, first_name, last_name, member_code FROM members LIMIT 1').fetchone()
-        if first:
-            session['member_id']   = first['id']
-            session['member_name'] = f"{first['first_name']} {first['last_name']}"
-            session['member_code'] = first['member_code']
     return render_template('portal/home.html')
 
 @portal_bp.route('/catalogue')
@@ -319,35 +351,52 @@ def gutenberg_content(book_id):
 
 # ── Auth API ──────────────────────────────────────────────────────
 
+@portal_bp.route('/auth/signup', methods=['POST'])
+def auth_signup():
+    from app.services import member_auth_service
+    data = request.get_json() or {}
+    try:
+        member = member_auth_service.signup(
+            data.get('name'), data.get('email'), data.get('password'))
+    except member_auth_service.AuthError as e:
+        return jsonify({'error': str(e)}), e.status
+    _establish_session(member)
+    return jsonify(member), 201
+
+
 @portal_bp.route('/auth/login', methods=['POST'])
 def auth_login():
+    from app.services import member_auth_service
     data = request.get_json() or {}
-    member_code = (data.get('member_code') or '').strip().upper()
-    phone = (data.get('phone') or '').strip()
-    if not member_code or not phone:
-        return jsonify({'error': 'Member code and phone are required'}), 400
+    try:
+        # Legacy desk-registered members sign in with member code + phone;
+        # self-service accounts use email + password.
+        if data.get('member_code') or data.get('phone'):
+            member = member_auth_service.login_with_member_code(
+                data.get('member_code'), data.get('phone'))
+        else:
+            member = member_auth_service.login(data.get('email'), data.get('password'))
+    except member_auth_service.AuthError as e:
+        return jsonify({'error': str(e)}), e.status
+    _establish_session(member)
+    return jsonify(member)
 
-    db = get_db()
-    member = db.execute(
-        'SELECT * FROM members WHERE member_code = ? AND phone = ?',
-        (member_code, phone)
-    ).fetchone()
 
-    if not member:
-        return jsonify({'error': 'Invalid member code or phone number'}), 401
-    if member['status'] == 'Suspended':
-        return jsonify({'error': 'Your account is suspended. Contact the library.'}), 403
+@portal_bp.route('/auth/google', methods=['POST'])
+def auth_google():
+    from app.services import member_auth_service
+    data = request.get_json() or {}
+    try:
+        member = member_auth_service.login_with_google(data.get('credential'))
+    except member_auth_service.AuthError as e:
+        return jsonify({'error': str(e)}), e.status
+    _establish_session(member)
+    return jsonify(member)
 
-    session['member_id']   = member['id']
-    session['member_name'] = f"{member['first_name']} {member['last_name']}"
-    session['member_code'] = member['member_code']
-    return jsonify({'name': session['member_name'], 'code': session['member_code']})
 
 @portal_bp.route('/auth/logout', methods=['POST'])
 def auth_logout():
-    session.pop('member_id', None)
-    session.pop('member_name', None)
-    session.pop('member_code', None)
+    session.clear()
     return jsonify({'ok': True})
 
 
@@ -375,11 +424,14 @@ def api_profile_summary():
     if not member:
         return jsonify({'error': 'Member not found'}), 404
 
-    today = date.today().isoformat()
+    today = db.execute("SELECT date('now') AS d").fetchone()['d']
 
-    # Loan history (ISO date strings compare correctly lexicographically).
+    # Loan history. days_overdue is computed by SQLite's julianday('now'), the
+    # same expression api_my_issues uses — keeping both on the same clock
+    # avoids the two screens disagreeing on the fine still accruing.
     loans = db.execute('''
-        SELECT bi.status, bi.due_date, bi.renewal_count, br.return_date
+        SELECT bi.status, bi.due_date, bi.renewal_count, br.return_date,
+               CAST(julianday('now') - julianday(bi.due_date) AS INTEGER) as days_overdue
         FROM book_issues bi
         LEFT JOIN book_returns br ON br.issue_id = bi.id
         WHERE bi.member_id = ?
@@ -391,10 +443,19 @@ def api_profile_summary():
     returned_on_time = len(returned) - returned_late
     punctuality = round(returned_on_time / len(returned) * 100) if returned else None
 
-    # Fines
+    # Fines already on record (only created once a book is returned).
     fines = db.execute('SELECT status, amount FROM fines WHERE member_id = ?', (mid,)).fetchall()
     fines_total = sum(f['amount'] for f in fines)
     fines_unpaid = sum(f['amount'] for f in fines if f['status'] == 'Unpaid')
+
+    # Fine still accruing on active overdue loans — no DB row exists for this
+    # yet, so it must be projected here to avoid looking fine-free while a
+    # loan sits overdue (see api_my_issues for the same calculation per-loan).
+    fine_per_day = _get_setting('fine_per_day', 5.0)
+    fine_accruing = sum(
+        l['days_overdue'] * fine_per_day
+        for l in active if l['due_date'] and l['due_date'] < today
+    )
 
     # Favourite category (most borrowed)
     fav = db.execute('''
@@ -440,6 +501,7 @@ def api_profile_summary():
         'fines_total': round(fines_total, 2),
         'fines_unpaid': round(fines_unpaid, 2),
         'fines_paid': round(fines_total - fines_unpaid, 2),
+        'fines_accruing': round(fine_accruing, 2),
         'favourite_category': fav['name'] if fav else None,
         'reservations_active': res_count,
         'rentals_total': rentals['total'],
@@ -463,7 +525,15 @@ def api_my_issues():
         WHERE bi.member_id = ? AND bi.status = 'Active'
         ORDER BY bi.due_date ASC
     ''', (session['member_id'],)).fetchall()
-    return jsonify([dict(i) for i in issues])
+    fine_per_day = _get_setting('fine_per_day', 5.0)
+    result = []
+    for i in issues:
+        row = dict(i)
+        # No fine record exists until the book is returned — project what it
+        # would be today so overdue loans don't look fine-free on the portal.
+        row['projected_fine'] = row['days_overdue'] * fine_per_day if row['is_overdue'] else 0
+        result.append(row)
+    return jsonify(result)
 
 def _member_owns_issue(issue_id):
     """Guard: the loan must exist and belong to the logged-in member."""

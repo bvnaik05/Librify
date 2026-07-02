@@ -46,6 +46,27 @@
 <script>
 const LIMIT = 50;
 let _page = 1, _total = 0, _rows = [];
+let _memberMap = {}, _membersLoaded = false;
+
+// Turn the raw stored `details` string into something a human reads at a glance:
+// resolve member IDs to names, pretty-print dates, and rephrase book/signup text.
+function humanizeDetails(r) {
+  let d = r.details;
+  if (!d) {
+    if (r.entity_type) return esc(r.entity_type.replace(/^./, c => c.toUpperCase()) + (r.entity_id ? ' #' + r.entity_id : ''));
+    return '—';
+  }
+  d = d.replace(/Member ID:\s*(\d+)/gi, (_, id) => {
+    const m = _memberMap[id];
+    return m ? `${m.first_name} ${m.last_name} (${m.member_code})` : `member #${id}`;
+  });
+  d = d.replace(/ISBN:\s*([\w-]+),\s*Title:\s*(.+)/i, (_, isbn, title) => `“${title.trim()}” · ISBN ${isbn}`);
+  d = d.replace(/\d{4}-\d{2}-\d{2}/g, s => fmtDate(s));
+  d = d.replace(/\breservation #/gi, 'Reservation #');
+  d = d.replace(/(\S+@\S+)\s+via\s+password/i, 'signed up by email · $1');
+  d = d.replace(/(\S+@\S+)\s+via\s+Google/i, 'signed up with Google · $1');
+  return esc(d);
+}
 
 // Action code → { label, category, tint }. Category drives the filter + dot colour.
 const ACTIONS = {
@@ -82,6 +103,11 @@ function actionMeta(code) {
 const TH = t => `<th style="text-align:left;padding:0 0 0.5rem;font-weight:500;color:#555;font-size:0.72rem;letter-spacing:0.04em;text-transform:uppercase;">${t}</th>`;
 
 async function loadLog() {
+  // Load members once so "Member ID: N" details can show a real name.
+  if (!_membersLoaded) {
+    _membersLoaded = true;
+    try { (await api('/members')).forEach(m => _memberMap[m.id] = m); } catch {}
+  }
   const res = await api('/users/audit-log?page=' + _page + '&limit=' + LIMIT);
   _rows = res.data;
   _total = res.total;
@@ -132,7 +158,7 @@ function render(rows) {
                 <span style="width:6px;height:6px;border-radius:50%;background:${tint};flex-shrink:0;"></span>${label}
               </span>
             </td>
-            <td style="padding:0.6rem 0;color:#555;">${esc(r.details) || entity || '—'}</td>
+            <td style="padding:0.6rem 0;color:#555;">${humanizeDetails(r)}</td>
           </tr>`;
         }).join('')}
       </tbody>

@@ -7,44 +7,39 @@
   <p style="font-size:0.875rem; color:#888; margin-top:0.15rem;">Donations, purchases, and discards</p>
 </div>
 
-<!-- Tabs -->
-<div style="display:flex; gap:0; border-bottom:1px solid #e5e3de; margin-bottom:1.75rem;">
-  <button class="tab-btn" data-tab="donations" onclick="switchTab('donations',this)"
-    style="padding:0.5rem 1.1rem;background:none;border:none;border-bottom:2px solid #111;font-size:0.875rem;color:#111;cursor:pointer;font-family:'EB Garamond',Georgia,serif;margin-bottom:-1px;">
-    Donations
-  </button>
-  <button class="tab-btn" data-tab="purchases" onclick="switchTab('purchases',this)"
-    style="padding:0.5rem 1.1rem;background:none;border:none;border-bottom:2px solid transparent;font-size:0.875rem;color:#888;cursor:pointer;font-family:'EB Garamond',Georgia,serif;margin-bottom:-1px;">
-    Purchases
-  </button>
-  <button class="tab-btn" data-tab="discards" onclick="switchTab('discards',this)"
-    style="padding:0.5rem 1.1rem;background:none;border:none;border-bottom:2px solid transparent;font-size:0.875rem;color:#888;cursor:pointer;font-family:'EB Garamond',Georgia,serif;margin-bottom:-1px;">
-    Discards
-  </button>
+<!-- Tabs + contextual action, on one tidy row -->
+<style>
+  .atab { padding:0.45rem 1rem; border-radius:999px; border:1px solid #ececec; background:#fff; cursor:pointer;
+          font-size:0.875rem; color:#6b6b6b; transition:background 0.15s, border-color 0.15s, color 0.15s; }
+  .atab:hover { border-color:#d4d4d4; color:#111; }
+  .atab.active { background:#f4f4f4; border-color:#d4d4d4; color:#0a0a0a; font-weight:600; }
+</style>
+<div style="display:flex; align-items:center; justify-content:space-between; gap:1rem; margin-bottom:1.5rem; flex-wrap:wrap;">
+  <div style="display:flex; gap:0.5rem;">
+    <button class="atab active" data-tab="donations" onclick="switchTab('donations',this)">Donations</button>
+    <button class="atab"        data-tab="purchases" onclick="switchTab('purchases',this)">Purchases</button>
+    <button class="atab"        data-tab="discards"  onclick="switchTab('discards',this)">Discards</button>
+  </div>
+  <div>
+    <button id="act-donations" onclick="openModal('donate-modal')" style="padding:0.45rem 1.1rem;background:#111;color:#fff;border:none;border-radius:4px;font-size:0.875rem;cursor:pointer;">+ Donation</button>
+    <button id="act-purchases" onclick="openModal('purchase-modal')" style="display:none;padding:0.45rem 1.1rem;background:#111;color:#fff;border:none;border-radius:4px;font-size:0.875rem;cursor:pointer;">+ Purchase</button>
+    <button id="act-discards"  onclick="openModal('discard-modal')" style="display:none;padding:0.45rem 1.1rem;background:#111;color:#fff;border:none;border-radius:4px;font-size:0.875rem;cursor:pointer;">Discard Copy</button>
+  </div>
 </div>
 
 <div id="tab-donations">
-  <div style="display:flex;justify-content:flex-end;margin-bottom:1rem;">
-    <button onclick="openModal('donate-modal')" style="padding:0.45rem 1.1rem;background:#111;color:#fff;border:none;border-radius:4px;font-size:0.875rem;cursor:pointer;font-family:'EB Garamond',Georgia,serif;">+ Donation</button>
-  </div>
   <div style="border:1px solid #e5e3de;border-radius:6px;overflow:hidden;">
     <div id="donations-table" style="padding:1.25rem;font-size:0.875rem;color:#888;">Loading…</div>
   </div>
 </div>
 
 <div id="tab-purchases" style="display:none;">
-  <div style="display:flex;justify-content:flex-end;margin-bottom:1rem;">
-    <button onclick="openModal('purchase-modal')" style="padding:0.45rem 1.1rem;background:#111;color:#fff;border:none;border-radius:4px;font-size:0.875rem;cursor:pointer;font-family:'EB Garamond',Georgia,serif;">+ Purchase</button>
-  </div>
   <div style="border:1px solid #e5e3de;border-radius:6px;overflow:hidden;">
     <div id="purchases-table" style="padding:1.25rem;font-size:0.875rem;color:#888;">Loading…</div>
   </div>
 </div>
 
 <div id="tab-discards" style="display:none;">
-  <div style="display:flex;justify-content:flex-end;margin-bottom:1rem;">
-    <button onclick="openModal('discard-modal')" style="padding:0.45rem 1.1rem;background:#111;color:#fff;border:none;border-radius:4px;font-size:0.875rem;cursor:pointer;font-family:'EB Garamond',Georgia,serif;">Discard Copy</button>
-  </div>
   <div style="border:1px solid #e5e3de;border-radius:6px;overflow:hidden;">
     <div id="discards-table" style="padding:1.25rem;font-size:0.875rem;color:#888;">Loading…</div>
   </div>
@@ -159,10 +154,11 @@ document.getElementById('d-book-type').addEventListener('change', function() {
 function switchTab(name, btn) {
   document.querySelectorAll('[id^="tab-"]').forEach(t => t.style.display='none');
   document.getElementById('tab-' + name).style.display='';
-  document.querySelectorAll('.tab-btn').forEach(b => {
-    b.style.borderBottomColor='transparent'; b.style.color='#888';
-  });
-  btn.style.borderBottomColor='#111'; btn.style.color='#111';
+  document.querySelectorAll('.atab').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  // Show only the action button relevant to the active tab.
+  ['donations','purchases','discards'].forEach(n =>
+    document.getElementById('act-' + n).style.display = n === name ? '' : 'none');
   if (name==='donations') loadDonations();
   if (name==='purchases') loadPurchases();
   if (name==='discards') loadDiscards();
@@ -178,10 +174,12 @@ function tbl(rows, cols, labels) {
       ${rows.map(r=>`<tr style="border-bottom:1px solid #f0ede8;">
         ${cols.map(c=>{
           const v = r[c];
-          if (v==null) return `<td style="padding:0.65rem 0;color:#555;">—</td>`;
           const isDate = c.endsWith('_date') || c === 'date';
+          const pad = 'padding:0.8rem 1rem 0.8rem 0';
+          if (v==null) return `<td style="${pad};color:#aaa;">—</td>`;
           const display = c==='cost' ? '₹'+v : isDate ? fmtDate(v) : v;
-          return `<td style="padding:0.65rem 0;color:#555;">${display}</td>`;
+          const nowrap = isDate ? 'white-space:nowrap;' : '';
+          return `<td style="${pad};color:#555;${nowrap}">${display}</td>`;
         }).join('')}
       </tr>`).join('')}
     </tbody>

@@ -3,90 +3,258 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Member Login · Librify</title>
+  <title>Sign in · Librify</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=EB+Garamond:wght@400;500&family=Playfair+Display:wght@500;600&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
+  {% if google_client_id %}<script src="https://accounts.google.com/gsi/client" async defer></script>{% endif %}
   <style>
-    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
-    body { font-family: 'EB Garamond', Georgia, serif; background: #f5f4f0; min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 1rem; }
-    .box { background: #fff; border: 1px solid #e5e3de; border-radius: 6px; width: 100%; max-width: 360px; padding: 2.5rem 2rem; }
-    h1 { font-family: 'Playfair Display', Georgia, serif; font-size: 1.75rem; color: #111; margin-bottom: 0.2rem; }
-    .sub { font-size: 0.875rem; color: #888; margin-bottom: 2rem; }
-    label { display: block; font-size: 0.78rem; color: #666; margin-bottom: 0.25rem; letter-spacing: 0.02em; }
-    input { width: 100%; padding: 0.5rem 0.75rem; border: 1px solid #d1cfc9; border-radius: 4px; font-family: 'EB Garamond', Georgia, serif; font-size: 1rem; color: #111; background: #fafaf8; outline: none; transition: border-color 0.15s; margin-bottom: 1rem; }
-    input:focus { border-color: #111; background: #fff; }
-    .error { background: #fef2f2; color: #7f1d1d; border: 1px solid #fecaca; border-radius: 4px; padding: 0.5rem 0.75rem; font-size: 0.875rem; margin-bottom: 1rem; display: none; }
-    button[type=submit] { width: 100%; padding: 0.6rem; background: #111; color: #fff; border: none; border-radius: 4px; font-family: 'EB Garamond', Georgia, serif; font-size: 1rem; cursor: pointer; }
-    button[type=submit]:hover { background: #333; }
-    button[type=submit]:disabled { background: #888; cursor: not-allowed; }
-    .staff-link { text-align: center; margin-top: 1.5rem; font-size: 0.82rem; color: #aaa; }
-    .staff-link a { color: #888; text-decoration: none; }
-    .staff-link a:hover { color: #333; }
+    :root {
+      --ink: #0a0a0a; --ink-soft: #6b6b6b; --muted: #a3a3a3;
+      --paper: #ffffff; --card: #ffffff; --line: #ececec; --accent: #22c55e;
+      --ease: cubic-bezier(0.16, 1, 0.3, 1);
+    }
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Inter', system-ui, -apple-system, sans-serif; }
+    body {
+      background: var(--paper); color: var(--ink);
+      min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 1.25rem;
+      background-image: radial-gradient(44rem 26rem at 50% -8rem, rgba(34,197,94,0.06), transparent 60%);
+    }
+    .shell { width: 100%; max-width: 400px; }
+    .brand {
+      display: flex; align-items: center; justify-content: center; gap: 0.55rem;
+      font-size: 1.4rem; font-weight: 800; letter-spacing: -0.03em; text-decoration: none; color: var(--ink);
+      margin-bottom: 1.4rem; opacity: 0; animation: fadeUp 0.7s var(--ease) forwards;
+    }
+    .brand .mark { width: 30px; height: 30px; border-radius: 9px; background: var(--ink); color: #fff; display: flex; align-items: center; justify-content: center; font-size: 1rem; font-weight: 800; }
+    .card {
+      background: var(--card); border: 1px solid var(--line); border-radius: 18px;
+      padding: 2rem 1.9rem 1.7rem; box-shadow: 0 24px 60px rgba(16,16,16,0.06);
+      opacity: 0; animation: fadeUp 0.7s var(--ease) 0.08s forwards;
+    }
+    @keyframes fadeUp { from { opacity: 0; transform: translateY(16px); } to { opacity: 1; transform: none; } }
+
+    /* Tab toggle */
+    .tabs { position: relative; display: grid; grid-template-columns: 1fr 1fr; background: var(--paper); border: 1px solid var(--line); border-radius: 999px; padding: 4px; margin-bottom: 1.6rem; }
+    .tabs .pill {
+      position: absolute; top: 4px; bottom: 4px; left: 4px; width: calc(50% - 4px);
+      background: var(--ink); border-radius: 999px; transition: transform 0.4s var(--ease);
+    }
+    .tabs[data-mode="signup"] .pill { transform: translateX(100%); }
+    .tabs button {
+      position: relative; z-index: 1; padding: 0.5rem 0; background: none; border: none; cursor: pointer;
+      font-family: 'Inter', system-ui, sans-serif; font-size: 1rem; color: var(--ink-soft); transition: color 0.3s;
+    }
+    .tabs[data-mode="signin"] #tab-signin, .tabs[data-mode="signup"] #tab-signup { color: #fff; }
+
+    .panel { display: none; }
+    .panel.active { display: block; animation: panelIn 0.45s var(--ease); }
+    @keyframes panelIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+
+    label { display: block; font-size: 0.82rem; color: var(--muted); letter-spacing: 0.04em; margin-bottom: 0.3rem; }
+    input {
+      width: 100%; padding: 0.62rem 0.85rem; border: 1px solid var(--line); border-radius: 9px;
+      font-family: 'Inter', system-ui, sans-serif; font-size: 1.02rem; color: var(--ink); background: #fbfaf8;
+      outline: none; transition: border-color 0.2s, box-shadow 0.2s, background 0.2s; margin-bottom: 1rem;
+    }
+    input:focus { border-color: var(--ink); background: #fff; box-shadow: 0 0 0 3px rgba(16,16,16,0.06); }
+
+    .submit {
+      width: 100%; padding: 0.7rem; background: var(--ink); color: #fff; border: none; border-radius: 999px;
+      font-family: 'Inter', system-ui, sans-serif; font-size: 1.05rem; cursor: pointer;
+      transition: transform 0.25s var(--ease), box-shadow 0.25s var(--ease), opacity 0.2s;
+    }
+    .submit:hover { transform: translateY(-2px); box-shadow: 0 10px 22px rgba(16,16,16,0.18); }
+    .submit:disabled { opacity: 0.55; cursor: wait; transform: none; box-shadow: none; }
+
+    .error {
+      background: #fdf2f2; color: #7f1d1d; border: 1px solid #f3d3d3; border-radius: 9px;
+      padding: 0.55rem 0.8rem; font-size: 0.92rem; margin-bottom: 1rem; display: none;
+    }
+    .error.show { display: block; animation: shake 0.4s var(--ease); }
+    @keyframes shake { 0%,100% { transform: translateX(0); } 25% { transform: translateX(-5px); } 75% { transform: translateX(5px); } }
+
+    .divider { display: flex; align-items: center; gap: 0.8rem; color: var(--muted); font-size: 0.82rem; margin: 1.2rem 0; letter-spacing: 0.08em; }
+    .divider::before, .divider::after { content: ''; flex: 1; height: 1px; background: var(--line); }
+
+    .google-slot { display: flex; justify-content: center; min-height: 44px; }
+    .google-note { text-align: center; font-size: 0.82rem; color: var(--muted); border: 1px dashed var(--line); border-radius: 9px; padding: 0.6rem; }
+
+    details { margin-top: 1.2rem; border-top: 1px solid var(--line); padding-top: 1rem; }
+    summary { cursor: pointer; font-size: 0.88rem; color: var(--muted); list-style: none; transition: color 0.2s; }
+    summary:hover { color: var(--ink); }
+    summary::after { content: ' ↓'; font-size: 0.75rem; }
+    details[open] summary::after { content: ' ↑'; }
+    details > div { margin-top: 0.9rem; animation: panelIn 0.4s var(--ease); }
+
+    .demo-row {
+      width: 100%; display: flex; justify-content: space-between; align-items: center;
+      padding: 0.45rem 0.75rem; margin-bottom: 0.35rem; background: #fbfaf8; border: 1px solid var(--line);
+      border-radius: 8px; font-family: 'Inter', system-ui, sans-serif; font-size: 0.9rem; color: var(--ink-soft);
+      cursor: pointer; transition: border-color 0.2s, transform 0.2s var(--ease);
+    }
+    .demo-row:hover { border-color: var(--ink); transform: translateX(3px); }
+    .demo-row span { color: #b5b2a8; font-size: 0.8rem; }
+
+    .foot { text-align: center; margin-top: 1.3rem; font-size: 0.88rem; color: var(--muted); opacity: 0; animation: fadeUp 0.7s var(--ease) 0.18s forwards; }
+    .foot a { color: var(--ink-soft); text-decoration: none; border-bottom: 1px solid var(--line); }
+    .foot a:hover { color: var(--ink); border-color: var(--ink); }
+    .keep { text-align: center; font-size: 0.82rem; color: var(--muted); margin-top: 0.9rem; }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { animation-duration: 0.01ms !important; animation-delay: 0s !important; transition-duration: 0.01ms !important; }
+      .brand, .card, .foot { opacity: 1; }
+    }
   </style>
 </head>
 <body>
-  <div class="box">
-    <h1>Librify</h1>
-    <p class="sub">Member Portal</p>
-    <form id="login-form">
-      <label>Member Code</label>
-      <input id="member-code" type="text" placeholder="e.g. LIBABC123" autocomplete="username" style="text-transform:uppercase;" />
-      <label>Phone Number</label>
-      <input id="phone" type="tel" placeholder="Registered phone number" autocomplete="tel" />
-      <div id="error-msg" class="error"></div>
-      <button type="submit" id="submit-btn">Sign in</button>
-    </form>
-    <div style="margin-top:1.25rem;padding-top:1.25rem;border-top:1px solid #e5e3de;">
-      <p style="font-size:0.75rem;color:#aaa;text-align:center;margin-bottom:0.6rem;letter-spacing:0.02em;">Demo accounts</p>
-      <div style="display:flex;flex-direction:column;gap:0.35rem;">
-        <button type="button" onclick="demoLogin('LIB51AEC8','9876543210')"
-          style="width:100%;padding:0.4rem;background:#fafaf8;color:#555;border:1px solid #e5e3de;border-radius:4px;font-family:'EB Garamond',Georgia,serif;font-size:0.85rem;cursor:pointer;text-align:left;padding-left:0.75rem;">
-          Aarav Sharma <span style="color:#bbb;float:right;font-size:0.78rem;">LIB51AEC8</span>
-        </button>
-        <button type="button" onclick="demoLogin('LIBC4BDF0','9845612370')"
-          style="width:100%;padding:0.4rem;background:#fafaf8;color:#555;border:1px solid #e5e3de;border-radius:4px;font-family:'EB Garamond',Georgia,serif;font-size:0.85rem;cursor:pointer;text-align:left;padding-left:0.75rem;">
-          Priya Patel <span style="color:#bbb;float:right;font-size:0.78rem;">LIBC4BDF0</span>
-        </button>
-        <button type="button" onclick="demoLogin('LIB4E569A','9768901236')"
-          style="width:100%;padding:0.4rem;background:#fafaf8;color:#555;border:1px solid #e5e3de;border-radius:4px;font-family:'EB Garamond',Georgia,serif;font-size:0.85rem;cursor:pointer;text-align:left;padding-left:0.75rem;">
-          Kavya Singh <span style="color:#bbb;float:right;font-size:0.78rem;">LIB4E569A</span>
-        </button>
+  <div class="shell">
+    <a class="brand" href="/"><span class="mark">L</span>Librify</a>
+    <div class="card">
+      <div class="tabs" id="tabs" data-mode="{{ 'signup' if mode == 'signup' else 'signin' }}">
+        <div class="pill"></div>
+        <button type="button" id="tab-signin" onclick="setMode('signin')">Sign in</button>
+        <button type="button" id="tab-signup" onclick="setMode('signup')">Create account</button>
+      </div>
+
+      <div id="error" class="error"></div>
+
+      <!-- Sign in -->
+      <div class="panel" id="panel-signin">
+        <form onsubmit="return submitAuth(event, '/portal/auth/login', form => ({
+                email: form.si_email.value.trim(), password: form.si_password.value }))">
+          <label for="si_email">Email</label>
+          <input id="si_email" name="si_email" type="email" autocomplete="email" placeholder="you@example.com" required />
+          <label for="si_password">Password</label>
+          <input id="si_password" name="si_password" type="password" autocomplete="current-password" placeholder="Your password" required />
+          <button class="submit" type="submit">Sign in</button>
+        </form>
+
+        <div class="divider">OR</div>
+        <div class="google-slot">
+          {% if google_client_id %}
+            <div class="g_id_signin" data-type="standard" data-theme="outline" data-size="large"
+                 data-text="signin_with" data-shape="pill" data-width="330"></div>
+          {% else %}
+            <div class="google-note">Google Sign-In appears here once <b>GOOGLE_CLIENT_ID</b> is configured.</div>
+          {% endif %}
+        </div>
+
+        <details>
+          <summary>Have a member code instead?</summary>
+          <div>
+            <form onsubmit="return submitAuth(event, '/portal/auth/login', form => ({
+                    member_code: form.mc_code.value.trim().toUpperCase(), phone: form.mc_phone.value.trim() }))">
+              <label for="mc_code">Member code</label>
+              <input id="mc_code" name="mc_code" type="text" placeholder="e.g. LIBABC123" style="text-transform: uppercase;" required />
+              <label for="mc_phone">Phone number</label>
+              <input id="mc_phone" name="mc_phone" type="tel" autocomplete="tel" placeholder="Registered phone number" required />
+              <button class="submit" type="submit">Sign in with member code</button>
+            </form>
+            <div style="margin-top: 0.9rem;">
+              <button type="button" class="demo-row" onclick="demoLogin('LIB2024AA','9876543210')">Aarav Sharma <span>demo · LIB2024AA</span></button>
+              <button type="button" class="demo-row" onclick="demoLogin('LIB2024AI','9988776655')">Ananya Iyer <span>demo · LIB2024AI</span></button>
+              <button type="button" class="demo-row" onclick="demoLogin('LIB2024SJ','9654321098')">Sneha Joshi <span>demo · LIB2024SJ</span></button>
+            </div>
+          </div>
+        </details>
+      </div>
+
+      <!-- Create account -->
+      <div class="panel" id="panel-signup">
+        <form onsubmit="return submitAuth(event, '/portal/auth/signup', form => ({
+                name: form.su_name.value.trim(), email: form.su_email.value.trim(), password: form.su_password.value }))">
+          <label for="su_name">Full name</label>
+          <input id="su_name" name="su_name" type="text" autocomplete="name" placeholder="Ada Lovelace" required />
+          <label for="su_email">Email</label>
+          <input id="su_email" name="su_email" type="email" autocomplete="email" placeholder="you@example.com" required />
+          <label for="su_password">Password</label>
+          <input id="su_password" name="su_password" type="password" autocomplete="new-password" placeholder="At least 8 characters" minlength="8" required />
+          <button class="submit" type="submit">Create my library card</button>
+        </form>
+
+        <div class="divider">OR</div>
+        <div class="google-slot">
+          {% if google_client_id %}
+            <div class="g_id_signin" data-type="standard" data-theme="outline" data-size="large"
+                 data-text="signup_with" data-shape="pill" data-width="330"></div>
+          {% else %}
+            <div class="google-note">Google Sign-In appears here once <b>GOOGLE_CLIENT_ID</b> is configured.</div>
+          {% endif %}
+        </div>
+        <p class="keep">Instant membership, valid one year. You stay signed in until you sign out.</p>
       </div>
     </div>
-    <p class="staff-link" style="margin-top:1rem;">Staff? <a href="/">Go to admin portal</a></p>
+
+    <p class="foot">Staff? <a href="/dashboard">Go to the admin panel</a></p>
   </div>
+
+  {% if google_client_id %}
+  <div id="g_id_onload" data-client_id="{{ google_client_id }}" data-callback="onGoogleCredential"
+       data-auto_prompt="false" data-ux_mode="popup"></div>
+  {% endif %}
+
   <script>
-    document.getElementById('login-form').addEventListener('submit', async e => {
+    const params = new URLSearchParams(location.search);
+    const nextUrl = params.get('next') || '/portal/home';
+
+    function setMode(mode) {
+      document.getElementById('tabs').dataset.mode = mode;
+      document.getElementById('panel-signin').classList.toggle('active', mode === 'signin');
+      document.getElementById('panel-signup').classList.toggle('active', mode === 'signup');
+      hideError();
+    }
+    setMode(document.getElementById('tabs').dataset.mode);
+
+    function showError(msg) {
+      const el = document.getElementById('error');
+      el.textContent = msg;
+      el.classList.remove('show');
+      void el.offsetWidth;               // restart the shake animation
+      el.classList.add('show');
+    }
+    function hideError() { document.getElementById('error').classList.remove('show'); }
+
+    async function postAuth(path, payload) {
+      const res = await fetch(path, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Something went wrong, please try again');
+      // Only ever redirect within the site
+      location.href = nextUrl.startsWith('/') && !nextUrl.startsWith('//') ? nextUrl : '/portal/home';
+    }
+
+    function submitAuth(e, path, buildPayload) {
       e.preventDefault();
-      const btn = document.getElementById('submit-btn');
-      const err = document.getElementById('error-msg');
-      btn.textContent = 'Signing in…'; btn.disabled = true; err.style.display = 'none';
-      try {
-        const res = await fetch('/portal/auth/login', {
-          method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            member_code: document.getElementById('member-code').value.trim(),
-            phone: document.getElementById('phone').value.trim()
-          })
-        });
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.error || 'Login failed');
-        window.location = '/portal/home';
-      } catch (ex) {
-        err.textContent = ex.message; err.style.display = 'block';
-        btn.textContent = 'Sign in'; btn.disabled = false;
-      }
-    });
-    document.getElementById('member-code').addEventListener('input', function() {
-      this.value = this.value.toUpperCase();
-    });
+      const form = e.target;
+      const btn = form.querySelector('.submit');
+      const original = btn.textContent;
+      btn.disabled = true; btn.textContent = 'One moment…'; hideError();
+      postAuth(path, buildPayload(form.elements)).catch(err => {
+        showError(err.message);
+        btn.disabled = false; btn.textContent = original;
+      });
+      return false;
+    }
+
+    function onGoogleCredential(response) {
+      hideError();
+      postAuth('/portal/auth/google', { credential: response.credential })
+        .catch(err => showError(err.message));
+    }
 
     function demoLogin(code, phone) {
-      document.getElementById('member-code').value = code;
-      document.getElementById('phone').value = phone;
-      document.getElementById('login-form').dispatchEvent(new Event('submit'));
+      hideError();
+      postAuth('/portal/auth/login', { member_code: code, phone: phone })
+        .catch(err => showError(err.message));
     }
+
+    document.getElementById('mc_code').addEventListener('input', function () {
+      this.value = this.value.toUpperCase();
+    });
   </script>
 </body>
 </html>

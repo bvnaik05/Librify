@@ -22,7 +22,7 @@
 </div>
 
 <!-- Category cards -->
-<div id="cat-cards" style="display:grid;grid-template-columns:repeat(4,1fr);gap:0.4rem;margin-bottom:1.5rem;"></div>
+<div id="cat-cards" style="display:grid;grid-template-columns:repeat(5,1fr);gap:0.4rem;margin-bottom:1.5rem;"></div>
 
 <!-- Books output -->
 <div id="books-output"></div>
@@ -208,16 +208,16 @@ function buildCategoryCards(activeCatId) {
 
 function cardHtml(catId, name, count, avail, active) {
   const id     = catId === null ? 'card-all' : 'card-' + catId;
-  const border = active ? '2px solid #111' : '1px solid #e5e3de';
-  const bg     = active ? '#111' : '#fff';
-  const textC  = active ? '#fff' : '#111';
-  const mutedC = active ? 'rgba(255,255,255,0.5)' : '#aaa';
+  const border = active ? '1px solid #d4d4d4' : '1px solid #ececec';
+  const bg     = active ? '#f4f4f4' : '#fff';
+  const textC  = active ? '#0a0a0a' : '#111';
+  const mutedC = active ? '#8a8a8a' : '#aaa';
   return `
     <button id="${id}" onclick="filterCat(${catId})"
-      style="text-align:left;padding:0.65rem 0.9rem;border:${border};border-radius:6px;background:${bg};cursor:pointer;font-family:'EB Garamond',Georgia,serif;width:100%;display:flex;align-items:baseline;justify-content:space-between;gap:0.5rem;">
-      <span style="font-size:0.875rem;font-weight:500;color:${textC};overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${name}</span>
-      <span style="white-space:nowrap;flex-shrink:0;font-size:0.875rem;color:${textC};">${count}
-        <span style="font-size:0.72rem;color:${mutedC};margin-left:0.15rem;">${avail} avail.</span>
+      style="text-align:left;padding:0.4rem 0.6rem;border:${border};border-radius:8px;background:${bg};cursor:pointer;font-family:'EB Garamond',Georgia,serif;width:100%;display:flex;align-items:baseline;justify-content:space-between;gap:0.4rem;">
+      <span style="font-size:0.78rem;font-weight:500;color:${textC};overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${name}</span>
+      <span style="white-space:nowrap;flex-shrink:0;font-size:0.78rem;color:${textC};">${count}
+        <span style="font-size:0.66rem;color:${mutedC};margin-left:0.15rem;">${avail}</span>
       </span>
     </button>`;
 }
@@ -277,7 +277,7 @@ function renderByCategory(books, singleCat=false) {
   }).join('');
 }
 
-const P = 'padding:0.65rem 0.75rem';
+const P = 'padding:0.95rem 1.1rem';
 const TH = h => `<th style="text-align:left;${P} 0.5rem;font-weight:500;color:#555;font-size:0.72rem;letter-spacing:0.04em;text-transform:uppercase;">${h}</th>`;
 
 function bookTable(books, showCategory=false) {
@@ -290,7 +290,7 @@ function bookTable(books, showCategory=false) {
       <col style="width:${showCategory?'120px':'160px'};">
       <col style="width:70px;">
       ${showCategory ? '' : '<col style="width:60px;">'}
-      <col style="width:80px;">
+      <col style="width:130px;">
     </colgroup>
     <thead><tr style="border-bottom:1px solid #e5e3de;">${cols.map(TH).join('')}</tr></thead>
     <tbody>
@@ -305,9 +305,9 @@ function bookTable(books, showCategory=false) {
             : `<td style="${P};color:#aaa;font-size:0.78rem;overflow:hidden;text-overflow:ellipsis;">${b.isbn}</td>`}
           <td style="${P};color:${b.available_copies>0?'#111':'#ccc'};">${b.available_copies}</td>
           ${showCategory ? '' : `<td style="${P};color:#bbb;">${b.total_copies}</td>`}
-          <td style="${P};text-align:right;">
+          <td style="${P};text-align:right;white-space:nowrap;">
             <button onclick="viewCopies(${b.id},'${b.title.replace(/'/g,"\\'")}')"
-              style="padding:0.3rem 0.75rem;background:#fff;color:#333;border:1px solid #d1cfc9;border-radius:4px;font-size:0.8rem;cursor:pointer;font-family:'EB Garamond',Georgia,serif;">
+              style="padding:0.3rem 0.85rem;background:#fff;color:#333;border:1px solid #d1cfc9;border-radius:4px;font-size:0.8rem;cursor:pointer;font-family:'EB Garamond',Georgia,serif;">
               Copies
             </button>
           </td>

@@ -159,7 +159,7 @@
 <!-- Quick stats -->
 <div class="stats-strip">
   <div class="stat-cell"><div class="label">Book on Loan</div><div class="value" id="s-issued">—</div></div>
-  <div class="stat-cell"><div class="label">Overdue Fine</div><div class="value" id="s-fines">—</div></div>
+  <div class="stat-cell"><div class="label">Overdue Fine</div><div class="value" id="s-fines">—</div><div class="home-sub" id="s-fines-sub" style="margin-bottom:0;"></div></div>
   <div class="stat-cell"><div class="label">Membership Expires</div><div class="value" id="s-expiry" style="font-size:1.2rem;">—</div></div>
 </div>
 
@@ -219,9 +219,15 @@ async function loadHome() {
   document.getElementById('s-expiry').textContent = fmtDate(profile.membership_expiry) || '—';
   document.getElementById('s-issued').textContent = issues.length || '—';
   // Fines due = unpaid fine records from the database (single source of truth,
-  // consistent with the History → Fines tab and the admin Fines page).
+  // consistent with the History → Fines tab and the admin Fines page) PLUS
+  // the fine still accruing on any active overdue loan — a fine record isn't
+  // created until the book is returned, so without this an overdue loan
+  // looked fine-free here while "Book on Loan" showed it was late.
   const unpaid = fines.filter(f => f.status === 'Unpaid').reduce((s,f) => s + f.amount, 0);
-  document.getElementById('s-fines').textContent = unpaid > 0 ? '₹' + unpaid.toFixed(0) : '—';
+  const accruing = issues.filter(i => i.is_overdue).reduce((s,i) => s + (i.projected_fine || 0), 0);
+  const totalDue = unpaid + accruing;
+  document.getElementById('s-fines').textContent = totalDue > 0 ? '₹' + totalDue.toFixed(0) : '—';
+  document.getElementById('s-fines-sub').textContent = accruing > 0 ? '(accruing on overdue loan)' : '';
 
   // Build category groups (all books, not just Gutenberg)
   buildCategories(gutRes);

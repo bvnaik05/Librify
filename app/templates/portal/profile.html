@@ -117,10 +117,15 @@ async function loadProfile() {
   document.getElementById('v-punctual-sub').textContent =
     summary.returned_total ? `${summary.returned_on_time} of ${summary.returned_total} returns` : 'no returns yet';
 
-  document.getElementById('v-fines').textContent =
-    summary.fines_unpaid > 0 ? '₹' + summary.fines_unpaid.toFixed(0) : '₹0';
-  document.getElementById('v-fines').style.color = summary.fines_unpaid > 0 ? '#b91c1c' : '#111';
-  document.getElementById('v-fines-sub').textContent = '₹' + summary.fines_paid.toFixed(0) + ' paid to date';
+  // Unpaid (recorded) + accruing (on an active overdue loan, no fine row yet)
+  // are shown together so this matches the "1 overdue" on-loan figure above
+  // instead of reading ₹0 while a loan is actually overdue.
+  const totalDue = summary.fines_unpaid + summary.fines_accruing;
+  document.getElementById('v-fines').textContent = '₹' + totalDue.toFixed(0);
+  document.getElementById('v-fines').style.color = totalDue > 0 ? '#b91c1c' : '#111';
+  document.getElementById('v-fines-sub').textContent = summary.fines_accruing > 0
+    ? '₹' + summary.fines_accruing.toFixed(0) + ' accruing · ₹' + summary.fines_paid.toFixed(0) + ' paid to date'
+    : '₹' + summary.fines_paid.toFixed(0) + ' paid to date';
 
   document.getElementById('v-res').textContent = summary.reservations_active;
   document.getElementById('v-rentals').textContent = summary.rentals_total;

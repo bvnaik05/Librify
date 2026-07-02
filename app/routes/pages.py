@@ -5,12 +5,19 @@ pages_bp = Blueprint('pages', __name__)
 
 @pages_bp.route('/')
 def index():
-    return render_template('landing.html')
+    # The landing page is pure marketing copy — no database access — so it
+    # renders identically whether the library has zero records or a million.
+    return render_template('landing.html', signed_in='member_id' in session)
 
 
 @pages_bp.route('/login')
 def login():
-    return redirect(url_for('pages.index'))
+    return redirect(url_for('portal.login'))
+
+
+@pages_bp.route('/signup')
+def signup():
+    return redirect(url_for('portal.login', mode='signup'))
 
 
 @pages_bp.route('/dashboard')

@@ -1,8 +1,14 @@
+import gzip
 import threading
 import time
 from flask import Flask, request
 from app.config import Config
 from app.database import init_db
+
+# Response types worth gzipping — JSON APIs, HTML pages and the (large)
+# e-book payloads. Images/fonts are already compressed formats.
+_COMPRESSIBLE_TYPES = ('text/', 'application/json', 'application/javascript', 'image/svg+xml')
+_MIN_COMPRESS_BYTES = 1024
 
 # How often the membership-upkeep automations actually run. They were firing on
 # every request (three DB passes + commits each time); nothing they do needs
@@ -29,6 +35,18 @@ def create_app():
     app.register_blueprint(pages_bp)
     app.register_blueprint(portal_bp)
 
+    def _run_automations_now():
+        # Runs in its own app context (own DB connection via g) so it can
+        # execute on a background thread without touching the request's state.
+        with app.app_context():
+            from app.repositories import member_repository
+            from app.services import circulation_service, reservation_service
+            circulation_service.run_fine_escalation()
+            # Release reservation holds whose pickup window lapsed, passing the
+            # copy to the next reserver — so a held book never stalls the queue.
+            reservation_service.expire_stale_reservations()
+            member_repository.sync_expired_statuses()
+
     @app.before_request
     def _run_membership_automations():
         # Unattended upkeep so admin never has to chase members manually:
@@ -52,12 +70,33 @@ def create_app():
                 return
             _last_automation_run = time.monotonic()
 
-        from app.repositories import member_repository
-        from app.services import circulation_service, reservation_service
-        circulation_service.run_fine_escalation()
-        # Release reservation holds whose pickup window lapsed, passing the copy
-        # to the next reserver — so a held book never stalls the queue.
-        reservation_service.expire_stale_reservations()
-        member_repository.sync_expired_statuses()
+        # Hand the pass to a daemon thread so the request that happened to
+        # trigger it doesn't pay for three DB sweeps — WAL keeps the
+        # background writes from blocking this request's reads.
+        threading.Thread(target=_run_automations_now, daemon=True).start()
+
+    @app.after_request
+    def _gzip_response(resp):
+        # Transparent gzip for API/HTML responses — the catalogue JSON and
+        # cached e-book HTML shrink ~5-10x, which is most of their latency on
+        # anything slower than localhost.
+        if (resp.direct_passthrough
+                or not (200 <= resp.status_code < 300)
+                or 'Content-Encoding' in resp.headers
+                or not resp.mimetype
+                or not resp.mimetype.startswith(_COMPRESSIBLE_TYPES)
+                or 'gzip' not in (request.headers.get('Accept-Encoding') or '').lower()):
+            return resp
+        data = resp.get_data()
+        if len(data) < _MIN_COMPRESS_BYTES:
+            return resp
+        compressed = gzip.compress(data, compresslevel=6)
+        if len(compressed) >= len(data):
+            return resp
+        resp.set_data(compressed)
+        resp.headers['Content-Encoding'] = 'gzip'
+        resp.headers['Content-Length'] = str(len(compressed))
+        resp.vary.add('Accept-Encoding')
+        return resp
 
     return app

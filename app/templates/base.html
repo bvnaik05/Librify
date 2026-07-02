@@ -6,63 +6,94 @@
   <title>{% block title %}Librify{% endblock %}</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=EB+Garamond:ital,wght@0,400;0,500;0,600;1,400&family=Playfair+Display:wght@500;600&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
   <script src="https://cdn.tailwindcss.com"></script>
   <script>
     tailwind.config = {
-      theme: {
-        extend: {
-          fontFamily: {
-            serif: ['"EB Garamond"', 'Georgia', 'serif'],
-            display: ['"Playfair Display"', 'Georgia', 'serif'],
-          }
-        }
-      }
+      theme: { extend: { fontFamily: {
+        sans: ['Inter', 'system-ui', 'sans-serif'],
+        serif: ['Inter', 'system-ui', 'sans-serif'],
+        display: ['Inter', 'system-ui', 'sans-serif'],
+      } } }
     }
   </script>
   <style>
-    * { font-family: 'EB Garamond', Georgia, serif; }
-    h1, h2 { font-family: 'Playfair Display', Georgia, serif; }
-    input, select, textarea, button { font-family: 'EB Garamond', Georgia, serif; }
+    :root {
+      --ink: #0a0a0a; --ink-soft: #6b6b6b; --muted: #a3a3a3;
+      --bg: #fafafa; --line: #ececec; --pill: #f4f4f4;
+      --ease: cubic-bezier(0.16, 1, 0.3, 1);
+    }
+    /* Inter everywhere — the !important beats the per-page inline serif
+       declarations so typography unifies without editing every page. */
+    * { font-family: 'Inter', system-ui, -apple-system, sans-serif !important; }
+    /* Headings kept lighter (600) with gentle tracking — heavier weights read
+       as "shouting" on a minimal light UI. */
+    h1, h2, h3 { letter-spacing: -0.015em; font-weight: 600; }
+    body { background: var(--bg); color: var(--ink); }
+
+    /* Soften controls to the landing look (rounded, neutral lines). */
+    input, select, textarea { border-radius: 10px !important; }
+    input:focus, select:focus, textarea:focus { border-color: var(--ink) !important; outline: none; }
+    button { border-radius: 10px !important; font-weight: 500 !important; transition: transform 0.2s var(--ease), box-shadow 0.2s var(--ease), background 0.2s, border-color 0.2s; }
+
+    /* Retone the many hardcoded solid-black buttons (`background:#111`) into a
+       light, minimal fill with dark text — no dark blocks. Attribute selector
+       matches only those inline fills, so white/outline secondary buttons are
+       untouched. Fixes every admin page from one place. */
+    button[style*="background:#111"] {
+      background: #f4f4f4 !important; color: #171717 !important; border: 1px solid #e6e6e6 !important;
+      font-weight: 500 !important; box-shadow: none !important;
+    }
+    button[style*="background:#111"]:hover { background: #ececec !important; border-color: #d8d8d8 !important; }
+
+    /* Light, minimal sidebar (matches the landing nav language). */
+    aside.side { background: #fff !important; border-right: 1px solid var(--line); }
+    .side-brand { display: flex; align-items: center; gap: 0.55rem; }
+    .side-brand .mark { width: 28px; height: 28px; border-radius: 8px; background: var(--ink); color: #fff;
+      display: flex; align-items: center; justify-content: center; font-size: 0.95rem; font-weight: 800 !important; }
+    .side-brand .wm { font-size: 1.15rem; font-weight: 800; letter-spacing: -0.03em; color: var(--ink); }
+    .side-user { font-size: 0.75rem; color: var(--muted); margin-top: 0.55rem; }
     .nav-link {
-      display: flex; align-items: center; gap: 8px;
-      padding: 7px 12px; border-radius: 4px;
-      color: #d1d5db; font-size: 0.9rem; text-decoration: none;
+      display: flex; align-items: center; gap: 10px;
+      padding: 8px 12px; border-radius: 10px;
+      color: var(--ink-soft); font-size: 0.9rem; font-weight: 500; text-decoration: none;
       transition: background 0.15s, color 0.15s;
     }
-    .nav-link:hover { background: rgba(255,255,255,0.08); color: #fff; }
-    .nav-link.active { background: rgba(255,255,255,0.12); color: #fff; font-weight: 500; }
-    .nav-link svg { flex-shrink: 0; opacity: 0.7; }
-    .nav-link.active svg { opacity: 1; }
+    .nav-link:hover { background: var(--pill); color: var(--ink); }
+    .nav-link.active { background: var(--pill); color: var(--ink); font-weight: 600; }
+    .nav-link svg { flex-shrink: 0; opacity: 0.55; }
+    .nav-link.active svg { opacity: 0.9; }
+
     .modal-overlay {
-      position: fixed; inset: 0; background: rgba(0,0,0,0.4);
+      position: fixed; inset: 0; background: rgba(10,10,10,0.35);
+      -webkit-backdrop-filter: blur(3px); backdrop-filter: blur(3px);
       z-index: 40; display: flex; align-items: center; justify-content: center; padding: 1rem;
     }
     .modal-overlay.hidden { display: none; }
     #toast {
       position: fixed; bottom: 1.5rem; right: 1.5rem; z-index: 50;
-      padding: 0.625rem 1rem; border-radius: 4px;
-      font-size: 0.875rem; color: #fff; box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+      padding: 0.7rem 1.1rem; border-radius: 12px;
+      font-size: 0.875rem; font-weight: 500; color: #fff; box-shadow: 0 10px 30px rgba(0,0,0,0.18);
       transition: opacity 0.3s;
     }
     #toast.hidden { opacity: 0; pointer-events: none; }
-    #toast.toast-success { background: #111; }
-    #toast.toast-error { background: #7f1d1d; }
+    #toast.toast-success { background: var(--ink); }
+    #toast.toast-error { background: #b91c1c; }
   </style>
 </head>
-<body class="bg-stone-50 min-h-screen flex text-stone-800">
+<body class="min-h-screen flex" style="background:var(--bg);color:var(--ink);">
 
   <!-- Sidebar -->
-  <aside style="width:220px; min-height:100vh; background:#111; position:fixed; left:0; top:0; bottom:0; z-index:30; display:flex; flex-direction:column;">
+  <aside class="side" style="width:230px; min-height:100vh; position:fixed; left:0; top:0; bottom:0; z-index:30; display:flex; flex-direction:column;">
 
     <!-- Wordmark -->
-    <div style="padding: 1.5rem 1.25rem; border-bottom: 1px solid rgba(255,255,255,0.08);">
-      <p style="font-family:'Playfair Display',Georgia,serif; font-size:1.4rem; color:#fff; letter-spacing:0.01em;">Librify</p>
-      <p style="font-size:0.75rem; color:#6b7280; margin-top:2px;" id="user-info">—</p>
+    <div style="padding: 1.5rem 1.25rem; border-bottom: 1px solid var(--line);">
+      <a href="/" class="side-brand"><span class="mark">L</span><span class="wm">Librify</span></a>
+      <p class="side-user" id="user-info">—</p>
     </div>
 
     <!-- Nav -->
-    <nav style="flex:1; padding: 1rem 0.75rem; display:flex; flex-direction:column; gap:2px;">
+    <nav style="flex:1; padding: 1rem 0.75rem; display:flex; flex-direction:column; gap:3px;">
       <a href="/dashboard" class="nav-link {% if request.path == '/dashboard' %}active{% endif %}">
         <svg width="15" height="15" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M4 6h16M4 12h16M4 18h16"/></svg>
         Dashboard
@@ -98,8 +129,8 @@
     </nav>
 
     <!-- Logout -->
-    <div style="padding: 0.75rem; border-top: 1px solid rgba(255,255,255,0.08);">
-      <button onclick="logout()" class="nav-link" style="width:100%; background:none; border:none; cursor:pointer; color:#9ca3af; text-align:left;">
+    <div style="padding: 0.75rem; border-top: 1px solid var(--line);">
+      <button onclick="logout()" class="nav-link" style="width:100%; background:none; border:none; cursor:pointer; text-align:left;">
         <svg width="15" height="15" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1"/></svg>
         Sign out
       </button>
@@ -107,8 +138,8 @@
   </aside>
 
   <!-- Page content -->
-  <main style="margin-left:220px; flex:1; min-height:100vh;">
-    <div style="max-width:960px; margin:0 auto; padding:2.5rem 2rem;">
+  <main style="margin-left:230px; flex:1; min-height:100vh;">
+    <div style="max-width:880px; margin:0 auto; padding:3.5rem 2.5rem;">
       {% block content %}{% endblock %}
     </div>
   </main>

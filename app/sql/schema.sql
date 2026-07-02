@@ -46,7 +46,12 @@ CREATE TABLE members (
     membership_start DATE NOT NULL,
     membership_expiry DATE NOT NULL,
     status TEXT DEFAULT 'Active',  -- Active / Suspended / Expired
-    auto_suspended INTEGER DEFAULT 0  -- 1 = suspended by the escalation automation
+    auto_suspended INTEGER DEFAULT 0,  -- 1 = suspended by the escalation automation
+    password_hash TEXT,            -- set for email/password signups (NULL for Google-only)
+    google_sub TEXT,               -- Google account id ("sub" claim) for OAuth logins
+    avatar_url TEXT,               -- profile picture from Google
+    created_at DATETIME,
+    last_login DATETIME
 );
 
 -- Staff and admin accounts (NOT members)
@@ -230,6 +235,10 @@ CREATE INDEX IF NOT EXISTS idx_returns_processed_by ON book_returns(processed_by
 CREATE INDEX IF NOT EXISTS idx_fines_member_status ON fines(member_id, status);
 CREATE INDEX IF NOT EXISTS idx_fines_return        ON fines(return_id);
 CREATE INDEX IF NOT EXISTS idx_fines_collected_by  ON fines(collected_by);
+
+-- members: portal login lookups (email/password and Google)
+CREATE UNIQUE INDEX IF NOT EXISTS idx_members_google_sub ON members(google_sub) WHERE google_sub IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_members_email ON members(email);
 
 -- waitlist: queue ordering + active-demand counts per title
 CREATE INDEX IF NOT EXISTS idx_waitlist_book_status ON waitlist(book_id, status);

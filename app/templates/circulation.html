@@ -2,13 +2,35 @@
 {% block title %}Circulation · Librify{% endblock %}
 
 {% block content %}
+<style>
+  summary::-webkit-details-marker { display: none; }
+  details[open] summary { background: #ececec !important; }
+</style>
 <div style="margin-bottom:2rem;">
   <h1 style="font-size:1.75rem; color:#111;">Circulation</h1>
-  <p style="font-size:0.875rem; color:#888; margin-top:0.15rem;">Issue and return books</p>
+  <p style="font-size:0.875rem; color:#888; margin-top:0.15rem;">Active loans — issue or return below</p>
 </div>
 
-<!-- Issue / Return -->
-<div style="display:grid; grid-template-columns:1fr 1fr; gap:1.25rem; margin-bottom:2rem;">
+<!-- Active Issues (leads the page — this is what you came to see) -->
+<div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:0.75rem;">
+  <h2 style="font-size:1.1rem; color:#111;">Active Issues</h2>
+  <div style="display:flex; gap:0.5rem; align-items:center;">
+    <input id="filter-member" type="number" placeholder="Filter by member ID"
+      style="padding:0.35rem 0.7rem;border:1px solid #d1cfc9;border-radius:4px;font-size:0.8rem;font-family:'EB Garamond',Georgia,serif;width:160px;background:#fafaf8;outline:none;" />
+    <button onclick="loadActive();loadReturns()" style="padding:0.35rem 0.7rem;background:#fff;color:#333;border:1px solid #d1cfc9;border-radius:4px;font-size:0.8rem;cursor:pointer;font-family:'EB Garamond',Georgia,serif;">Filter</button>
+    <button onclick="clearFilter()" style="padding:0.35rem 0.7rem;background:#fff;color:#888;border:1px solid #d1cfc9;border-radius:4px;font-size:0.8rem;cursor:pointer;font-family:'EB Garamond',Georgia,serif;">Clear</button>
+  </div>
+</div>
+<div style="border:1px solid #e5e3de; border-radius:6px; overflow:hidden; margin-bottom:2rem;">
+  <div id="active-table" style="padding:1.25rem; font-size:0.875rem; color:#888;">Loading…</div>
+</div>
+
+<!-- Issue / Return — collapsed so the page opens focused on the issues list -->
+<details style="margin-bottom:2rem;">
+  <summary style="cursor:pointer; list-style:none; display:inline-flex; align-items:center; gap:0.5rem; font-size:0.875rem; color:#555; padding:0.55rem 1.1rem; border:1px solid #e6e6e6; border-radius:999px; background:#f4f4f4; user-select:none;">
+    <span>＋ Issue or return a book</span>
+  </summary>
+<div style="display:grid; grid-template-columns:1fr 1fr; gap:1.25rem; margin-top:1.25rem;">
 
   <div style="border:1px solid #e5e3de; border-radius:6px; padding:1.5rem;">
     <p style="font-size:0.75rem; letter-spacing:0.06em; text-transform:uppercase; color:#888; margin-bottom:1rem;">Issue Book</p>
@@ -65,19 +87,15 @@
     <div id="return-result" style="display:none;margin-top:0.75rem;padding:0.5rem 0.75rem;border-radius:4px;font-size:0.875rem;"></div>
   </div>
 </div>
+</details>
 
-<!-- Active Issues -->
+<!-- Recently Returned — the past record of returns -->
 <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:0.75rem;">
-  <h2 style="font-size:1.1rem; color:#111;">Active Issues</h2>
-  <div style="display:flex; gap:0.5rem; align-items:center;">
-    <input id="filter-member" type="number" placeholder="Filter by member ID"
-      style="padding:0.35rem 0.7rem;border:1px solid #d1cfc9;border-radius:4px;font-size:0.8rem;font-family:'EB Garamond',Georgia,serif;width:160px;background:#fafaf8;outline:none;" />
-    <button onclick="loadActive()" style="padding:0.35rem 0.7rem;background:#fff;color:#333;border:1px solid #d1cfc9;border-radius:4px;font-size:0.8rem;cursor:pointer;font-family:'EB Garamond',Georgia,serif;">Filter</button>
-    <button onclick="clearFilter()" style="padding:0.35rem 0.7rem;background:#fff;color:#888;border:1px solid #d1cfc9;border-radius:4px;font-size:0.8rem;cursor:pointer;font-family:'EB Garamond',Georgia,serif;">Clear</button>
-  </div>
+  <h2 style="font-size:1.1rem; color:#111;">Recently Returned</h2>
+  <span id="returns-count" style="font-size:0.8rem; color:#888;"></span>
 </div>
 <div style="border:1px solid #e5e3de; border-radius:6px; overflow:hidden;">
-  <div id="active-table" style="padding:1.25rem; font-size:0.875rem; color:#888;">Loading…</div>
+  <div id="returns-table" style="padding:1.25rem; font-size:0.875rem; color:#888;">Loading…</div>
 </div>
 {% endblock %}
 
@@ -175,6 +193,7 @@ async function returnBook(fineCollected = false) {
   document.getElementById('return-issue-id').value = '';
   document.getElementById('return-notes').value = '';
   loadActive();
+  loadReturns();
 }
 
 function cancelFineConfirm() {
@@ -237,7 +256,47 @@ async function adminRenew(issueId, override=false) {
   }
 }
 
-function clearFilter() { document.getElementById('filter-member').value=''; loadActive(); }
+async function loadReturns() {
+  const mid = document.getElementById('filter-member').value;
+  const rows = await api('/circulation/returns?limit=100' + (mid ? '&member_id='+mid : ''));
+  document.getElementById('returns-count').textContent =
+    rows.length ? rows.length + ' record' + (rows.length!==1?'s':'') : '';
+  if (!rows.length) {
+    document.getElementById('returns-table').innerHTML = '<p style="text-align:center;color:#aaa;padding:2rem 0;">No returns yet.</p>';
+    return;
+  }
+  document.getElementById('returns-table').innerHTML = `
+    <table style="width:100%;border-collapse:collapse;font-size:0.875rem;">
+      <thead><tr style="border-bottom:1px solid #e5e3de;">
+        ${['Returned','Member','Book','Condition','Fine'].map(h=>
+          `<th style="text-align:left;padding:0 0 0.5rem;font-weight:500;color:#555;font-size:0.72rem;letter-spacing:0.04em;text-transform:uppercase;">${h}</th>`
+        ).join('')}
+      </tr></thead>
+      <tbody>
+        ${rows.map(r=>{
+          const cond = { Good:'#166534', Fair:'#b45309', Poor:'#7f1d1d' }[r.condition_at_return] || '#555';
+          const fine = r.fine_amount > 0
+            ? `<span style="color:${r.fine_unpaid>0?'#7f1d1d':'#555'};">₹${r.fine_amount}${r.fine_unpaid>0?' unpaid':''}</span>`
+            : '<span style="color:#bbb;">—</span>';
+          return `<tr style="border-bottom:1px solid #f0ede8;">
+            <td style="padding:0.65rem 0;color:#555;font-size:0.85rem;white-space:nowrap;">${fmtDate(r.return_date)}
+              ${r.was_late ? '<br><span style="font-size:0.72rem;color:#b45309;">returned late</span>' : ''}
+            </td>
+            <td style="padding:0.65rem 0;">
+              <span style="color:#111;">${r.first_name} ${r.last_name}</span><br>
+              <span style="font-size:0.78rem;color:#aaa;">${r.member_code}</span>
+            </td>
+            <td style="padding:0.65rem 0;color:#555;">${r.title}<br><span style="font-size:0.78rem;color:#aaa;">${r.author}</span></td>
+            <td style="padding:0.65rem 0;"><span style="color:${cond};">${r.condition_at_return}</span></td>
+            <td style="padding:0.65rem 0;">${fine}</td>
+          </tr>`;
+        }).join('')}
+      </tbody>
+    </table>`;
+}
+
+function clearFilter() { document.getElementById('filter-member').value=''; loadActive(); loadReturns(); }
 loadActive();
+loadReturns();
 </script>
 {% endblock %}

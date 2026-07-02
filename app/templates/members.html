@@ -10,16 +10,22 @@
   <button onclick="openAddMember()" style="padding:0.45rem 1.1rem; background:#111; color:#fff; border:none; border-radius:4px; font-size:0.875rem; cursor:pointer; font-family:'EB Garamond',Georgia,serif;">+ Enrol</button>
 </div>
 
-<!-- Filter -->
-<div style="display:flex; gap:0.5rem; align-items:center; margin-bottom:1.5rem;">
-  <span style="font-size:0.8rem; color:#888;">Status:</span>
-  <select id="status-filter" onchange="loadMembers()"
-    style="padding:0.4rem 0.7rem; border:1px solid #d1cfc9; border-radius:4px; font-size:0.875rem; font-family:'EB Garamond',Georgia,serif; background:#fafaf8;">
-    <option value="">All</option>
-    <option value="Active">Active</option>
-    <option value="Suspended">Suspended</option>
-    <option value="Expired">Expired</option>
-  </select>
+<!-- Status filter — segmented tabs with live counts -->
+<style>
+  .mtab { display:inline-flex; align-items:center; gap:0.45rem; padding:0.45rem 0.95rem; border-radius:999px;
+          border:1px solid #ececec; background:#fff; cursor:pointer; font-size:0.85rem; color:#6b6b6b;
+          transition:background 0.15s, border-color 0.15s, color 0.15s; }
+  .mtab:hover { border-color:#d4d4d4; color:#111; }
+  .mtab.active { background:#f4f4f4; border-color:#d4d4d4; color:#0a0a0a; font-weight:600; }
+  .mtab .dot { width:7px; height:7px; border-radius:50%; }
+  .mtab .cnt { font-size:0.78rem; color:#a3a3a3; font-weight:600; }
+  .mtab.active .cnt { color:#6b6b6b; }
+</style>
+<div id="status-tabs" style="display:flex; flex-wrap:wrap; gap:0.5rem; margin-bottom:1.5rem;">
+  <button class="mtab active" data-status=""          onclick="setStatus('',this)">All <span class="cnt" id="cnt-all">0</span></button>
+  <button class="mtab"        data-status="Active"    onclick="setStatus('Active',this)"><span class="dot" style="background:#22c55e;"></span>Active <span class="cnt" id="cnt-active">0</span></button>
+  <button class="mtab"        data-status="Suspended" onclick="setStatus('Suspended',this)"><span class="dot" style="background:#ef4444;"></span>Suspended <span class="cnt" id="cnt-suspended">0</span></button>
+  <button class="mtab"        data-status="Expired"   onclick="setStatus('Expired',this)"><span class="dot" style="background:#a3a3a3;"></span>Expired <span class="cnt" id="cnt-expired">0</span></button>
 </div>
 
 <!-- Table -->
@@ -77,9 +83,32 @@ function row(k,v) {
   </div>`;
 }
 
+let _allMembers = [];
+let _statusFilter = '';
+
+const STATUS_COLOR = { 'Active': '#15803d', 'Suspended': '#b91c1c', 'Expired': '#8a8a8a' };
+
 async function loadMembers() {
-  const status = document.getElementById('status-filter').value;
-  const members = await api('/members' + (status ? '?status=' + status : ''));
+  // Fetch once, filter client-side so the tab counts stay live.
+  _allMembers = await api('/members');
+  const c = { Active: 0, Suspended: 0, Expired: 0 };
+  _allMembers.forEach(m => { if (c[m.status] != null) c[m.status]++; });
+  document.getElementById('cnt-all').textContent       = _allMembers.length;
+  document.getElementById('cnt-active').textContent    = c.Active;
+  document.getElementById('cnt-suspended').textContent = c.Suspended;
+  document.getElementById('cnt-expired').textContent   = c.Expired;
+  renderMembers();
+}
+
+function setStatus(status, btn) {
+  _statusFilter = status;
+  document.querySelectorAll('.mtab').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  renderMembers();
+}
+
+function renderMembers() {
+  const members = _statusFilter ? _allMembers.filter(m => m.status === _statusFilter) : _allMembers;
   if (!members.length) {
     document.getElementById('members-table').innerHTML = '<p style="text-align:center;color:#aaa;padding:2rem 0;">No members found.</p>';
     return;
@@ -99,9 +128,13 @@ async function loadMembers() {
               <span style="font-size:0.78rem;color:#aaa;">${m.email||'—'}</span>
             </td>
             <td style="padding:0.65rem 0;color:#888;font-size:0.78rem;">${m.member_code}</td>
-            <td style="padding:0.65rem 0;color:#555;">${m.phone}</td>
+            <td style="padding:0.65rem 0;color:#555;">${m.phone||'—'}</td>
             <td style="padding:0.65rem 0;color:#888;font-size:0.85rem;">${fmtDate(m.membership_expiry)}</td>
-            <td style="padding:0.65rem 0;color:#555;">${m.status}</td>
+            <td style="padding:0.65rem 0;">
+              <span style="display:inline-flex;align-items:center;gap:0.4rem;color:${STATUS_COLOR[m.status]||'#555'};">
+                <span style="width:7px;height:7px;border-radius:50%;background:currentColor;"></span>${m.status}
+              </span>
+            </td>
             <td style="padding:0.65rem 0;text-align:right;">
               <button onclick="viewMember(${m.id})"
                 style="padding:0.3rem 0.75rem;background:#fff;color:#333;border:1px solid #d1cfc9;border-radius:4px;font-size:0.8rem;cursor:pointer;font-family:'EB Garamond',Georgia,serif;">
