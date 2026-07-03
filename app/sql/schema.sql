@@ -160,6 +160,41 @@ INSERT INTO library_settings (key, value, description) VALUES
     ('overdue_suspend_days', '40', 'Days overdue after which a member is automatically suspended'),
     ('reservation_hold_days', '3', 'Days a returned copy is held for the next reserver before the reservation expires');
 
+-- ── Wordplay (member mini-games) ───────────────────────────────────────────
+-- One row per member per game per day — the UNIQUE constraint enforces the
+-- "one play (and one coin) per game per day" rule at the DB level.
+CREATE TABLE game_plays (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    member_id INTEGER NOT NULL REFERENCES members(id),
+    game TEXT NOT NULL,              -- 'oddbook' | 'strands'
+    play_date DATE NOT NULL,
+    score INTEGER NOT NULL DEFAULT 0,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE(member_id, game, play_date)
+);
+
+-- Coin ledger: +ve rows are earned (one per game/day), -ve rows are voucher
+-- redemptions. Balance is SUM(delta) — a single source of truth for spend.
+CREATE TABLE game_coins (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    member_id INTEGER NOT NULL REFERENCES members(id),
+    delta INTEGER NOT NULL,
+    reason TEXT,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+);
+
+-- Fee-waiver vouchers bought with coins. Issued Active; staff apply the credit
+-- against a member's fines at the desk.
+CREATE TABLE game_vouchers (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    member_id INTEGER NOT NULL REFERENCES members(id),
+    tier TEXT NOT NULL,              -- Bronze | Silver | Gold
+    coins_spent INTEGER NOT NULL,
+    fine_credit REAL NOT NULL,
+    status TEXT DEFAULT 'Active',    -- Active | Redeemed
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+);
+
 -- Audit trail for all significant actions
 CREATE TABLE audit_log (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -220,3 +255,9 @@ CREATE INDEX IF NOT EXISTS idx_discards_copy  ON book_discards(copy_id);
 CREATE INDEX IF NOT EXISTS idx_audit_timestamp ON audit_log(timestamp);
 CREATE INDEX IF NOT EXISTS idx_audit_user      ON audit_log(user_id);
 CREATE INDEX IF NOT EXISTS idx_audit_entity    ON audit_log(entity_type, entity_id);
+
+-- wordplay: per-member play history + weekly leaderboard scans
+CREATE INDEX IF NOT EXISTS idx_game_plays_member   ON game_plays(member_id);
+CREATE INDEX IF NOT EXISTS idx_game_plays_date     ON game_plays(play_date);
+CREATE INDEX IF NOT EXISTS idx_game_coins_member   ON game_coins(member_id);
+CREATE INDEX IF NOT EXISTS idx_game_vouchers_member ON game_vouchers(member_id);

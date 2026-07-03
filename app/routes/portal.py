@@ -91,6 +91,11 @@ def history():
 def profile():
     return render_template('portal/profile.html')
 
+@portal_bp.route('/wordplay')
+@member_login_required
+def wordplay():
+    return render_template('portal/wordplay.html')
+
 # ── Auth API ──────────────────────────────────────────────────────
 
 @portal_bp.route('/auth/signup', methods=['POST'])
@@ -432,3 +437,89 @@ def api_my_reservations():
     from app.services import reservation_service
     rows = reservation_service.get_member_reservations(session['member_id'])
     return jsonify([dict(r) for r in rows])
+
+
+# ── Wordplay (member mini-games) ──────────────────────────────────
+# All puzzles are generated offline from the catalogue, deterministically by
+# date, so the board is identical for every member each day (fair leaderboard)
+# and rotates automatically at midnight. See wordplay_service.
+
+def _wp_date():
+    from datetime import date
+    return date.today().isoformat()
+
+
+@portal_bp.route('/api/wordplay/summary')
+@api_member_required
+def api_wp_summary():
+    from app.services import wordplay_service
+    return jsonify(wordplay_service.summary(session['member_id']))
+
+
+@portal_bp.route('/api/wordplay/leaderboard')
+@api_member_required
+def api_wp_leaderboard():
+    from app.services import wordplay_service
+    return jsonify(wordplay_service.weekly_leaderboard(member_id=session['member_id']))
+
+
+@portal_bp.route('/api/wordplay/oddbook')
+@api_member_required
+def api_wp_oddbook():
+    """Today's Odd Book puzzle. answer_id is included so the client can give
+    instant Kahoot-style feedback; the score is still recomputed server-side on
+    submit, so it can't be gamed for coins or the leaderboard."""
+    from app.services import wordplay_service
+    mid = session['member_id']
+    return jsonify({
+        'rounds': wordplay_service.generate_oddbook(_wp_date()),
+        'round_seconds': wordplay_service.ROUND_SECONDS,
+        'already_played': wordplay_service.has_played(mid, 'oddbook') is not None,
+        'previous_score': wordplay_service.has_played(mid, 'oddbook'),
+    })
+
+
+@portal_bp.route('/api/wordplay/oddbook', methods=['POST'])
+@api_member_required
+def api_wp_oddbook_submit():
+    from app.services import wordplay_service
+    data = request.get_json() or {}
+    answers = data.get('answers') or []
+    score, details = wordplay_service.score_oddbook(_wp_date(), answers)
+    result = wordplay_service.record_play(session['member_id'], 'oddbook', score)
+    return jsonify({**result, 'details': details})
+
+
+@portal_bp.route('/api/wordplay/strands')
+@api_member_required
+def api_wp_strands():
+    from app.services import wordplay_service
+    mid = session['member_id']
+    puzzle = wordplay_service.generate_strands(_wp_date())
+    return jsonify({
+        **puzzle,
+        'already_played': wordplay_service.has_played(mid, 'strands') is not None,
+        'previous_score': wordplay_service.has_played(mid, 'strands'),
+    })
+
+
+@portal_bp.route('/api/wordplay/strands', methods=['POST'])
+@api_member_required
+def api_wp_strands_submit():
+    from app.services import wordplay_service
+    data = request.get_json() or {}
+    found = data.get('found') or []
+    score, details = wordplay_service.score_strands(_wp_date(), found)
+    result = wordplay_service.record_play(session['member_id'], 'strands', score)
+    return jsonify({**result, 'details': details})
+
+
+@portal_bp.route('/api/wordplay/redeem', methods=['POST'])
+@api_member_required
+def api_wp_redeem():
+    from app.services import wordplay_service
+    data = request.get_json() or {}
+    try:
+        return jsonify(wordplay_service.redeem_voucher(session['member_id'], data.get('tier')))
+    except ValueError as e:
+        return jsonify({'error': str(e)}), 400

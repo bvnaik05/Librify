@@ -1,0 +1,434 @@
+{% extends "portal/base.html" %}
+{% block title %}Wordplay · Librify{% endblock %}
+
+{% block content %}
+<style>
+  .wp-head { display:flex; align-items:flex-end; justify-content:space-between; gap:1rem; margin-bottom:1.5rem; flex-wrap:wrap; }
+  .wp-title { font-size:1.6rem; color:#111; }
+  .wp-sub { font-size:0.85rem; color:#aaa; margin-top:0.2rem; }
+  .wp-coins { display:flex; align-items:center; gap:0.5rem; background:#14231d; color:#fff;
+    padding:0.5rem 0.9rem; border-radius:999px; font-weight:600; font-size:0.95rem; }
+  .wp-coins .rank { color:#9fc0b4; font-weight:500; font-size:0.8rem; }
+
+  /* Game cards */
+  .wp-games { display:grid; grid-template-columns:repeat(2,1fr); gap:1rem; margin-bottom:2.5rem; }
+  .game-card { border:1px solid var(--line); border-radius:16px; padding:1.25rem; background:#fff;
+    display:flex; flex-direction:column; gap:0.5rem; }
+  .game-emoji { font-size:1.7rem; }
+  .game-name { font-size:1.15rem; font-weight:700; color:#111; }
+  .game-desc { font-size:0.82rem; color:#888; line-height:1.4; flex:1; }
+  .game-meta { font-size:0.72rem; color:#aaa; }
+  .game-btn { align-self:flex-start; margin-top:0.5rem; padding:0.5rem 1.3rem; background:#111; color:#fff;
+    border:none; border-radius:999px; font-weight:600; font-size:0.85rem; cursor:pointer; }
+  .game-btn.done { background:#f0ede8; color:#8a9; cursor:default; }
+  .game-btn.done:hover { transform:none; box-shadow:none; }
+
+  .wp-section-title { font-size:1.15rem; color:#111; margin-bottom:0.9rem; font-weight:700; }
+
+  /* Leaderboard */
+  .lb { border:1px solid var(--line); border-radius:14px; overflow:hidden; margin-bottom:2.5rem; }
+  .lb-row { display:flex; align-items:center; gap:0.75rem; padding:0.65rem 1rem; border-bottom:1px solid #f2f0ec; font-size:0.9rem; }
+  .lb-row:last-child { border-bottom:none; }
+  .lb-row.me { background:#f5faf7; }
+  .lb-rank { width:1.8rem; font-weight:700; color:#aaa; text-align:center; }
+  .lb-rank.top { color:#c8991f; }
+  .lb-name { flex:1; color:#222; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .lb-pts { font-weight:600; color:#14231d; }
+  .lb-empty { padding:1.5rem; text-align:center; color:#bbb; font-size:0.85rem; }
+  .lb-avatar { width:24px; height:24px; border-radius:50%; background:#e5e3de; object-fit:cover; }
+
+  /* Vouchers */
+  .voucher-grid { display:grid; grid-template-columns:repeat(3,1fr); gap:1rem; margin-bottom:1.25rem; }
+  .voucher { border:1px solid var(--line); border-radius:14px; padding:1.1rem; text-align:center; }
+  .voucher.Bronze { border-top:3px solid #cd7f32; }
+  .voucher.Silver { border-top:3px solid #9aa0a6; }
+  .voucher.Gold   { border-top:3px solid #d4af37; }
+  .voucher-tier { font-weight:700; color:#111; }
+  .voucher-credit { font-size:1.4rem; color:#14231d; font-weight:800; margin:0.3rem 0; }
+  .voucher-cost { font-size:0.78rem; color:#999; margin-bottom:0.8rem; }
+  .voucher-btn { padding:0.45rem 1rem; border:none; border-radius:999px; background:#14231d; color:#fff;
+    font-weight:600; font-size:0.8rem; cursor:pointer; width:100%; }
+  .voucher-btn:disabled { background:#f0ede8; color:#bbb; cursor:default; }
+  .voucher-btn:disabled:hover { transform:none; box-shadow:none; }
+  .owned { font-size:0.82rem; color:#888; }
+  .owned-chip { display:inline-block; background:#f0ede8; border-radius:8px; padding:0.25rem 0.6rem; margin:0.2rem 0.2rem 0 0; font-size:0.75rem; }
+
+  /* ── Game overlay ── */
+  .game-overlay { position:fixed; inset:0; z-index:60; background:rgba(10,10,10,.55);
+    -webkit-backdrop-filter:blur(4px); backdrop-filter:blur(4px);
+    display:none; align-items:center; justify-content:center; padding:1rem; }
+  .game-overlay.show { display:flex; }
+  .game-panel { background:#fff; border-radius:18px; width:100%; max-width:460px; padding:1.5rem;
+    position:relative; animation:panelIn .28s var(--ease); }
+  .game-close { position:absolute; top:12px; right:14px; border:none; background:transparent; font-size:1.1rem;
+    color:#bbb; cursor:pointer; }
+  .gp-head { display:flex; align-items:center; justify-content:space-between; margin-bottom:0.75rem; }
+  .gp-progress { font-size:0.78rem; color:#aaa; }
+  .gp-score { font-weight:700; color:#14231d; }
+
+  /* Odd Book */
+  .timer-track { height:6px; background:#eee; border-radius:999px; overflow:hidden; margin-bottom:1rem; }
+  .timer-fill { height:100%; background:#14231d; width:100%; transition:width .1s linear; }
+  .ob-q { font-size:0.9rem; color:#888; margin-bottom:0.9rem; text-align:center; }
+  .ob-options { display:grid; gap:0.6rem; }
+  .ob-opt { text-align:left; padding:0.8rem 1rem; border:1px solid #e5e3de; border-radius:12px; background:#fff;
+    cursor:pointer; font-size:0.9rem; }
+  .ob-opt b { display:block; color:#111; }
+  .ob-opt span { font-size:0.75rem; color:#aaa; }
+  .ob-opt.correct { background:#e7f6ee; border-color:#3fae74; }
+  .ob-opt.wrong { background:#fdeaea; border-color:#e06666; }
+  .ob-opt:disabled { cursor:default; }
+
+  /* Strands */
+  .st-theme { text-align:center; font-size:0.82rem; color:#888; margin-bottom:0.2rem; }
+  .st-theme b { color:#14231d; }
+  .st-found { text-align:center; font-size:0.78rem; color:#aaa; margin-bottom:0.9rem; }
+  .st-grid { display:grid; gap:5px; justify-content:center; margin-bottom:0.5rem; }
+  .st-cell { width:38px; height:38px; border-radius:9px; border:1px solid #e5e3de; background:#fff;
+    font-weight:700; color:#333; cursor:pointer; font-size:0.95rem; padding:0; transition:background .1s, transform .1s; }
+  .st-cell.sel { background:#f4d06f; border-color:#e0b84a; transform:scale(1.05); }
+  .st-cell.found { background:#cdeede; border-color:#8fd3b3; color:#14231d; }
+  .st-current { text-align:center; font-weight:700; letter-spacing:2px; color:#14231d; min-height:1.4rem; margin-bottom:0.6rem; }
+  .st-actions { display:flex; gap:0.5rem; justify-content:center; }
+  .st-actions button { padding:0.45rem 1rem; border-radius:999px; border:1px solid #e5e3de; background:#fff;
+    font-size:0.8rem; font-weight:600; cursor:pointer; }
+  .st-actions .primary { background:#111; color:#fff; border-color:#111; }
+
+  .gp-result { text-align:center; padding:1rem 0; }
+  .gp-result .big { font-size:2.2rem; font-weight:800; color:#14231d; }
+  .gp-result .coin { font-size:0.9rem; color:#888; margin-top:0.3rem; }
+
+  @media (max-width:620px) {
+    .wp-games, .voucher-grid { grid-template-columns:1fr; }
+    .st-cell { width:34px; height:34px; }
+  }
+</style>
+
+<div class="wp-head">
+  <div>
+    <h1 class="wp-title">Wordplay</h1>
+    <p class="wp-sub">Play a game a day, earn coins, waive your fines. Fresh puzzles every morning.</p>
+  </div>
+  <div class="wp-coins">🪙 <span id="wp-balance">—</span> coins <span class="rank" id="wp-rank"></span></div>
+</div>
+
+<!-- Game cards -->
+<div class="wp-games">
+  <div class="game-card">
+    <div class="game-emoji">📚</div>
+    <div class="game-name">Odd Book Out</div>
+    <div class="game-desc">Five lightning rounds. Four books, three from one shelf and one impostor — tap it before the 7-second clock runs out.</div>
+    <div class="game-meta" id="ob-meta">—</div>
+    <button class="game-btn" id="ob-btn" onclick="startOddBook()">Play</button>
+  </div>
+  <div class="game-card">
+    <div class="game-emoji">🔤</div>
+    <div class="game-name">Strands</div>
+    <div class="game-desc">A hidden theme ties together every answer. Trace the words through the grid by tapping neighbouring letters.</div>
+    <div class="game-meta" id="st-meta">—</div>
+    <button class="game-btn" id="st-btn" onclick="startStrands()">Play</button>
+  </div>
+</div>
+
+<!-- Leaderboard -->
+<h2 class="wp-section-title">This week's leaderboard 🏆</h2>
+<div class="lb" id="leaderboard"><div class="lb-empty">Loading…</div></div>
+
+<!-- Vouchers -->
+<h2 class="wp-section-title">Spend your coins</h2>
+<div class="voucher-grid" id="voucher-grid"></div>
+<div class="owned" id="owned-vouchers"></div>
+
+<!-- ── Odd Book overlay ── -->
+<div class="game-overlay" id="ob-overlay">
+  <div class="game-panel">
+    <button class="game-close" onclick="closeGame('ob-overlay')">✕</button>
+    <div class="gp-head">
+      <span class="gp-progress" id="ob-progress">Round 1 / 5</span>
+      <span class="gp-score">🪙 <span id="ob-livescore">0</span></span>
+    </div>
+    <div id="ob-play">
+      <div class="timer-track"><div class="timer-fill" id="ob-timer"></div></div>
+      <div class="ob-q">Which book doesn't belong on this shelf?</div>
+      <div class="ob-options" id="ob-options"></div>
+    </div>
+    <div id="ob-done" style="display:none;"></div>
+  </div>
+</div>
+
+<!-- ── Strands overlay ── -->
+<div class="game-overlay" id="st-overlay">
+  <div class="game-panel">
+    <button class="game-close" onclick="closeGame('st-overlay')">✕</button>
+    <div class="gp-head">
+      <span class="gp-progress">Strands</span>
+      <span class="gp-score" id="st-foundcount">0 / 0</span>
+    </div>
+    <div id="st-play">
+      <div class="st-theme">Theme: <b id="st-theme">—</b></div>
+      <div class="st-found" id="st-hint">Find every hidden word</div>
+      <div class="st-grid" id="st-grid"></div>
+      <div class="st-current" id="st-current"></div>
+      <div class="st-actions">
+        <button onclick="stClear()">Clear</button>
+        <button class="primary" onclick="stFinish()">Finish</button>
+      </div>
+    </div>
+    <div id="st-done" style="display:none;"></div>
+  </div>
+</div>
+
+{% endblock %}
+
+{% block scripts %}
+<script>
+// ── Boot ──────────────────────────────────────────────────────────────
+async function loadWP() {
+  const [sum, lb] = await Promise.all([
+    papi('/api/wordplay/summary'),
+    papi('/api/wordplay/leaderboard'),
+  ]);
+  window._tiers = sum.tiers;
+  document.getElementById('wp-balance').textContent = sum.balance;
+  renderGameStates(sum.played_today);
+  renderLeaderboard(lb);
+  renderVouchers(sum);
+}
+
+function renderGameStates(played) {
+  setGameState('ob', played.oddbook);
+  setGameState('st', played.strands);
+}
+function setGameState(g, done) {
+  const btn = document.getElementById(g + '-btn');
+  const meta = document.getElementById(g + '-meta');
+  if (done) {
+    btn.textContent = 'Played today ✓'; btn.classList.add('done'); btn.disabled = true;
+    meta.textContent = 'Come back tomorrow for a fresh puzzle.';
+  } else {
+    btn.textContent = 'Play'; btn.classList.remove('done'); btn.disabled = false;
+    meta.textContent = 'Earns 1 🪙 · once a day';
+  }
+}
+
+function renderLeaderboard(lb) {
+  const el = document.getElementById('leaderboard');
+  const rank = document.getElementById('wp-rank');
+  if (lb.me) rank.textContent = '· #' + lb.me.rank + ' this week';
+  if (!lb.top.length) { el.innerHTML = '<div class="lb-empty">No games played yet this week — be the first!</div>'; return; }
+  el.innerHTML = lb.top.map(r => `
+    <div class="lb-row ${lb.me && r.member_id === lb.me.member_id ? 'me' : ''}">
+      <div class="lb-rank ${r.rank <= 3 ? 'top' : ''}">${r.rank <= 3 ? ['🥇','🥈','🥉'][r.rank-1] : r.rank}</div>
+      ${r.avatar_url ? `<img class="lb-avatar" src="${esc(r.avatar_url)}" referrerpolicy="no-referrer">` : '<div class="lb-avatar"></div>'}
+      <div class="lb-name">${esc(r.name)}</div>
+      <div class="lb-pts">${r.points} pts</div>
+    </div>`).join('');
+}
+
+function renderVouchers(sum) {
+  const grid = document.getElementById('voucher-grid');
+  grid.innerHTML = Object.entries(sum.tiers).map(([tier, t]) => {
+    const afford = sum.balance >= t.coins;
+    return `<div class="voucher ${tier}">
+      <div class="voucher-tier">${tier}</div>
+      <div class="voucher-credit">₹${t.credit} off</div>
+      <div class="voucher-cost">${t.coins} coins</div>
+      <button class="voucher-btn" ${afford ? '' : 'disabled'} onclick="redeem('${tier}')">
+        ${afford ? 'Redeem' : (t.coins - sum.balance) + ' more'}</button>
+    </div>`;
+  }).join('');
+  const owned = document.getElementById('owned-vouchers');
+  owned.innerHTML = sum.vouchers.length
+    ? 'Your vouchers: ' + sum.vouchers.map(v =>
+        `<span class="owned-chip">${v.tier} · ₹${v.fine_credit} · ${v.status}</span>`).join('')
+    : '';
+}
+
+async function redeem(tier) {
+  if (!confirm(`Redeem a ${tier} voucher for ₹${window._tiers[tier].credit} off your fines?`)) return;
+  try {
+    const r = await papi('/api/wordplay/redeem', { method:'POST', body: JSON.stringify({ tier }) });
+    showToast(`${tier} voucher redeemed — show it at the desk to waive ₹${r.fine_credit}.`);
+    loadWP();
+  } catch (e) { showToast(e.message, 'error'); }
+}
+
+// ══════════════════════════════════════════════════════════════════════
+// GAME 1 — Odd Book (Kahoot style)
+// ══════════════════════════════════════════════════════════════════════
+let _ob = null;
+async function startOddBook() {
+  const data = await papi('/api/wordplay/oddbook');
+  if (data.already_played) { showToast('You already played today — back tomorrow!'); return; }
+  _ob = { rounds: data.rounds, secs: data.round_seconds, idx: 0, score: 0, answers: [] };
+  document.getElementById('ob-done').style.display = 'none';
+  document.getElementById('ob-play').style.display = '';
+  document.getElementById('ob-livescore').textContent = '0';
+  openGame('ob-overlay');
+  obRound();
+}
+
+function obRound() {
+  const r = _ob.rounds[_ob.idx];
+  document.getElementById('ob-progress').textContent = `Round ${_ob.idx+1} / ${_ob.rounds.length}`;
+  const opts = document.getElementById('ob-options');
+  opts.innerHTML = r.options.map(o =>
+    `<button class="ob-opt" data-id="${o.id}" onclick="obPick(${o.id})">
+       <b>${esc(o.title)}</b><span>${esc(o.author)}</span></button>`).join('');
+  // timer
+  _ob.start = Date.now();
+  _ob.answered = false;
+  const fill = document.getElementById('ob-timer');
+  fill.style.transition = 'none'; fill.style.width = '100%';
+  requestAnimationFrame(() => { fill.style.transition = `width ${_ob.secs}s linear`; fill.style.width = '0%'; });
+  clearTimeout(_ob.timer);
+  _ob.timer = setTimeout(() => obPick(null), _ob.secs * 1000);
+}
+
+function obPick(id) {
+  if (_ob.answered) return;
+  _ob.answered = true;
+  clearTimeout(_ob.timer);
+  document.getElementById('ob-timer').style.width = getComputedStyle(document.getElementById('ob-timer')).width;
+  const r = _ob.rounds[_ob.idx];
+  const ms = Date.now() - _ob.start;
+  _ob.answers.push({ round: _ob.idx, book_id: id, ms });
+  // reveal
+  document.querySelectorAll('.ob-opt').forEach(b => {
+    b.disabled = true;
+    const bid = parseInt(b.dataset.id);
+    if (bid === r.answer_id) b.classList.add('correct');
+    else if (id !== null && bid === id) b.classList.add('wrong');
+  });
+  if (id === r.answer_id) {
+    const remaining = Math.max(0, _ob.secs*1000 - ms);
+    _ob.score += 200 + Math.round(300 * remaining / (_ob.secs*1000));
+    document.getElementById('ob-livescore').textContent = _ob.score;
+  }
+  setTimeout(() => {
+    _ob.idx++;
+    if (_ob.idx < _ob.rounds.length) obRound();
+    else obFinish();
+  }, 1100);
+}
+
+async function obFinish() {
+  let res;
+  try {
+    res = await papi('/api/wordplay/oddbook', { method:'POST', body: JSON.stringify({ answers: _ob.answers }) });
+  } catch (e) { showToast(e.message, 'error'); return; }
+  document.getElementById('ob-play').style.display = 'none';
+  const done = document.getElementById('ob-done');
+  done.style.display = '';
+  done.innerHTML = gameResultHTML(res);
+  loadWP();
+}
+
+// ══════════════════════════════════════════════════════════════════════
+// GAME 2 — Strands
+// ══════════════════════════════════════════════════════════════════════
+let _st = null;
+async function startStrands() {
+  const data = await papi('/api/wordplay/strands');
+  if (data.already_played) { showToast('You already played today — back tomorrow!'); return; }
+  _st = { grid: data.grid, words: data.words, w: data.width, h: data.height,
+          found: [], path: [] };
+  document.getElementById('st-done').style.display = 'none';
+  document.getElementById('st-play').style.display = '';
+  document.getElementById('st-theme').textContent = data.theme;
+  document.getElementById('st-foundcount').textContent = `0 / ${data.words.length}`;
+  document.getElementById('st-hint').textContent = `${data.words.length} words hide in this grid`;
+  const grid = document.getElementById('st-grid');
+  grid.style.gridTemplateColumns = `repeat(${_st.w}, auto)`;
+  grid.innerHTML = '';
+  _st.grid.forEach((row, r) => row.forEach((ch, c) => {
+    const b = document.createElement('button');
+    b.className = 'st-cell'; b.textContent = ch;
+    b.dataset.r = r; b.dataset.c = c;
+    b.onclick = () => stTap(r, c);
+    grid.appendChild(b);
+  }));
+  stRenderCurrent();
+  openGame('st-overlay');
+}
+
+function stCell(r, c) { return document.querySelector(`.st-cell[data-r="${r}"][data-c="${c}"]`); }
+
+function stTap(r, c) {
+  const inPath = _st.path.findIndex(p => p.r === r && p.c === c);
+  if (inPath !== -1) {
+    // tapping the last cell removes it; tapping earlier resets to there
+    _st.path = _st.path.slice(0, inPath);
+  } else {
+    if (_st.path.length) {
+      const last = _st.path[_st.path.length - 1];
+      if (Math.abs(last.r - r) > 1 || Math.abs(last.c - c) > 1) return; // not adjacent
+    }
+    const cell = stCell(r, c);
+    if (cell.classList.contains('found')) return;
+    _st.path.push({ r, c });
+  }
+  stRenderPath();
+  stRenderCurrent();
+  stCheck();
+}
+
+function stRenderPath() {
+  document.querySelectorAll('.st-cell').forEach(el => {
+    if (!el.classList.contains('found')) el.classList.remove('sel');
+  });
+  _st.path.forEach(p => stCell(p.r, p.c).classList.add('sel'));
+}
+function stRenderCurrent() {
+  document.getElementById('st-current').textContent = _st.path.map(p => _st.grid[p.r][p.c]).join('');
+}
+function stClear() { _st.path = []; stRenderPath(); stRenderCurrent(); }
+
+function stCheck() {
+  const word = _st.path.map(p => _st.grid[p.r][p.c]).join('');
+  if (_st.words.includes(word) && !_st.found.includes(word)) {
+    _st.found.push(word);
+    _st.path.forEach(p => { const el = stCell(p.r, p.c); el.classList.remove('sel'); el.classList.add('found'); });
+    _st.path = [];
+    stRenderCurrent();
+    document.getElementById('st-foundcount').textContent = `${_st.found.length} / ${_st.words.length}`;
+    showToast(`Found ${word}! 🎉`);
+    if (_st.found.length === _st.words.length) stFinish();
+  }
+}
+
+async function stFinish() {
+  let res;
+  try {
+    res = await papi('/api/wordplay/strands', { method:'POST', body: JSON.stringify({ found: _st.found }) });
+  } catch (e) { showToast(e.message, 'error'); return; }
+  document.getElementById('st-play').style.display = 'none';
+  const done = document.getElementById('st-done');
+  done.style.display = '';
+  done.innerHTML = gameResultHTML(res, `You found ${_st.found.length} of ${_st.words.length} words`);
+  loadWP();
+}
+
+// ── Shared ────────────────────────────────────────────────────────────
+function gameResultHTML(res, note) {
+  const coin = res.coin_awarded ? '+1 🪙 earned today' : (res.already_played ? 'Already played today' : 'No coin');
+  return `<div class="gp-result">
+    <div class="big">${res.score} pts</div>
+    ${note ? `<div class="coin">${note}</div>` : ''}
+    <div class="coin">${coin} · balance ${res.balance} 🪙</div>
+    <button class="game-btn" style="margin-top:1rem;" onclick="closeGame(activeOverlay)">Done</button>
+  </div>`;
+}
+
+let activeOverlay = null;
+function openGame(id) { activeOverlay = id; document.getElementById(id).classList.add('show'); }
+function closeGame(id) {
+  document.getElementById(id).classList.remove('show');
+  if (_ob) clearTimeout(_ob.timer);
+}
+
+function esc(s){ return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+
+loadWP();
+</script>
+{% endblock %}
