@@ -1,5 +1,6 @@
 from app.repositories import circulation_repository, member_repository, user_repository
 from app.services import reservation_service
+from app.database import get_db
 from datetime import date, timedelta
 
 _CONDITION_RANK = {'Good': 0, 'Fair': 1, 'Poor': 2}
@@ -272,14 +273,22 @@ def return_book(issue_id, condition_at_return, processed_by=1, notes='', fine_co
     damage_fine = _calculate_damage_fine(original_condition, condition_at_return)
     current_fine = overdue_fine + damage_fine
 
-    # Prior unpaid fines from previous loans
+    from app.services import fine_credit_service
+
+    # Prior unpaid fines from previous loans, at their remaining payable
+    # (a fine may already be part-waived by earlier voucher credit).
     prior_rows = circulation_repository.get_unpaid_fines_for_member(member_id)
     prior_fines = [dict(f) for f in prior_rows]
-    prior_total = sum(f['amount'] for f in prior_fines)
+    prior_total = round(sum(f['payable'] for f in prior_fines), 2)
 
-    grand_total = prior_total + current_fine
+    # Wordplay waiver wallet — coupon-style credit that shrinks the bill.
+    wallet = fine_credit_service.wallet_balance(member_id)
+    gross_total = round(prior_total + current_fine, 2)
+    waiver_applied = round(min(wallet, gross_total), 2)
+    grand_total = round(gross_total - waiver_applied, 2)   # what must be collected
 
-    # Block if there is anything to collect and staff hasn't confirmed
+    # Block only if money still has to change hands and staff hasn't confirmed.
+    # When credit covers it entirely, there's nothing to collect, so proceed.
     if grand_total > 0 and not fine_collected:
         raise OverdueFineRequired(
             overdue_fine=overdue_fine,
@@ -290,10 +299,14 @@ def return_book(issue_id, condition_at_return, processed_by=1, notes='', fine_co
             prior_fines=prior_fines,
             prior_total=prior_total,
             grand_total=grand_total,
+            waiver_applied=waiver_applied,
         )
 
-    # Mark all prior unpaid fines as Paid
-    if prior_fines:
+    # Spend wallet credit on the prior unpaid rows first (partial → 'waived',
+    # full → 'Waived'); then collect whatever payable remains on them.
+    if prior_fines and wallet > 0:
+        fine_credit_service.apply_member_credit(member_id)
+    if circulation_repository.get_unpaid_fines_for_member(member_id):
         circulation_repository.mark_all_unpaid_fines_paid(member_id, processed_by)
 
     # Commit the return
@@ -308,32 +321,37 @@ def return_book(issue_id, condition_at_return, processed_by=1, notes='', fine_co
 
     return_id = circulation_repository.get_return_id_for_issue(issue_id)
 
-    # Record new fines from this return (always Paid since staff confirmed)
+    # Record this return's fines, applying any leftover wallet credit to them.
+    # A fully-covered fine is booked 'Waived'; otherwise the remainder is
+    # 'Paid' (staff confirmed) — the block above guarantees no uncovered
+    # remainder slips through as 'Unpaid'.
+    wallet_left = fine_credit_service.wallet_balance(member_id)
     fine_status = 'Paid' if fine_collected else 'Unpaid'
-    if overdue_fine > 0 and return_id:
-        circulation_repository.record_fine(
+    for ftype, famt in (('Overdue', overdue_fine), ('Damage', damage_fine)):
+        if famt <= 0 or not return_id:
+            continue
+        w = round(min(wallet_left, famt), 2)
+        wallet_left = round(wallet_left - w, 2)
+        fine_id = circulation_repository.record_fine(
             return_id=return_id,
             member_id=member_id,
-            fine_type='Overdue',
-            amount=overdue_fine,
+            fine_type=ftype,
+            amount=famt,
             status=fine_status,
-            collected_by=processed_by if fine_collected else None
+            collected_by=processed_by if (fine_collected and w < famt) else None,
+            waived=w,
         )
-    if damage_fine > 0 and return_id:
-        circulation_repository.record_fine(
-            return_id=return_id,
-            member_id=member_id,
-            fine_type='Damage',
-            amount=damage_fine,
-            status=fine_status,
-            collected_by=processed_by if fine_collected else None
-        )
+        if w > 0:
+            fine_credit_service.spend(member_id, w, fine_id=fine_id, note='Return-desk waiver')
+            get_db().commit()
 
     # Hold the freed copy for the next reserver in the queue, if any.
     reservation_service.notify_next(issue['book_id'])
 
     return {
         'total_fine': grand_total,
+        'gross_total': gross_total,
+        'waiver_applied': waiver_applied,
         'prior_total': prior_total,
         'overdue_fine': overdue_fine,
         'damage_fine': damage_fine,
@@ -343,7 +361,7 @@ def return_book(issue_id, condition_at_return, processed_by=1, notes='', fine_co
 
 class OverdueFineRequired(Exception):
     def __init__(self, overdue_fine, damage_fine, total_fine, days_overdue, due_date,
-                 prior_fines=None, prior_total=0, grand_total=None):
+                 prior_fines=None, prior_total=0, grand_total=None, waiver_applied=0):
         self.overdue_fine = overdue_fine
         self.damage_fine = damage_fine
         self.total_fine = total_fine
@@ -352,6 +370,9 @@ class OverdueFineRequired(Exception):
         self.prior_fines = prior_fines or []
         self.prior_total = prior_total
         self.grand_total = grand_total if grand_total is not None else total_fine
+        # Wordplay waiver credit already netted off grand_total; surfaced so the
+        # desk can show "₹X covered by member credit".
+        self.waiver_applied = waiver_applied
         super().__init__(f"Outstanding fines of ₹{self.grand_total:.0f} must be cleared before return")
 
 

@@ -553,7 +553,7 @@ def get_stats():
         )
     ''').fetchone()['count']
     unpaid_fines = db.execute(
-        "SELECT COALESCE(SUM(amount), 0) as total, COUNT(*) as count FROM fines WHERE status = 'Unpaid'"
+        "SELECT COALESCE(SUM(amount - waived), 0) as total, COUNT(*) as count FROM fines WHERE status = 'Unpaid'"
     ).fetchone()
     total_members = db.execute(
         "SELECT COUNT(*) as count FROM members WHERE status = 'Active'"
@@ -912,6 +912,7 @@ def return_book():
             'prior_fines': e.prior_fines,
             'prior_total': e.prior_total,
             'grand_total': e.grand_total,
+            'waiver_applied': e.waiver_applied,
         }), 402
     except ValueError as e:
         return jsonify({'error': str(e)}), 400
@@ -957,7 +958,8 @@ def get_fines():
     where = '' if status == 'All' else 'AND f.status = ?'
     params = () if status == 'All' else (status,)
     fines = db.execute(f'''
-        SELECT f.id, f.amount, f.fine_type, f.status, f.paid_date,
+        SELECT f.id, f.amount, f.waived, ROUND(f.amount - f.waived, 2) AS payable,
+               f.fine_type, f.status, f.paid_date,
                m.first_name, m.last_name, m.member_code,
                b.title, bi.issue_date, bi.due_date, br.return_date
         FROM fines f

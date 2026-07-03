@@ -111,16 +111,24 @@ def get_member_issues(member_id):
     ''', (member_id,)).fetchall()
 
 
-def record_fine(return_id, member_id, fine_type, amount, status='Unpaid', collected_by=None):
+def record_fine(return_id, member_id, fine_type, amount, status='Unpaid',
+                collected_by=None, waived=0, commit=True):
+    """Insert a fine. `waived` is any amount already covered by waiver credit;
+    when it covers the whole fine the status is forced to 'Waived'. Returns the
+    new fine's id so callers can attach waiver-credit records to it."""
     db = get_db()
-    db.execute('''
+    if waived and waived >= amount - 1e-6:
+        status = 'Waived'
+    cur = db.execute('''
         INSERT INTO fines
-        (return_id, member_id, fine_type, amount, status, paid_date, collected_by)
-        VALUES (?, ?, ?, ?, ?, ?, ?)
-    ''', (return_id, member_id, fine_type, amount, status,
+        (return_id, member_id, fine_type, amount, waived, status, paid_date, collected_by)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+    ''', (return_id, member_id, fine_type, amount, waived, status,
           date.today().isoformat() if status == 'Paid' else None,
           collected_by))
-    db.commit()
+    if commit:
+        db.commit()
+    return cur.lastrowid
 
 
 def get_return_id_for_issue(issue_id):
@@ -135,7 +143,8 @@ def get_return_id_for_issue(issue_id):
 def get_unpaid_fines():
     db = get_db()
     return db.execute('''
-        SELECT f.id, f.amount, f.fine_type, f.status,
+        SELECT f.id, f.amount, f.waived, ROUND(f.amount - f.waived, 2) AS payable,
+               f.fine_type, f.status,
                m.first_name, m.last_name, m.member_code,
                b.title, br.return_date
         FROM fines f
@@ -162,7 +171,8 @@ def mark_fine_paid(fine_id, collected_by):
 def get_unpaid_fines_for_member(member_id):
     db = get_db()
     return db.execute('''
-        SELECT f.id, f.amount, f.fine_type, b.title
+        SELECT f.id, f.amount, f.waived, ROUND(f.amount - f.waived, 2) AS payable,
+               f.fine_type, b.title
         FROM fines f
         JOIN book_returns br ON f.return_id = br.id
         JOIN book_issues bi ON br.issue_id = bi.id
@@ -185,8 +195,8 @@ def mark_all_unpaid_fines_paid(member_id, collected_by):
 def get_member_fines(member_id):
     db = get_db()
     return db.execute('''
-        SELECT f.id, f.amount, f.fine_type, 
-               f.status, f.paid_date,
+        SELECT f.id, f.amount, f.waived, ROUND(f.amount - f.waived, 2) AS payable,
+               f.fine_type, f.status, f.paid_date,
                b.title, br.return_date
         FROM fines f
         JOIN book_returns br ON f.return_id = br.id

@@ -168,6 +168,7 @@ def api_profile_summary():
     profile page: membership, lifetime loan stats, punctuality, fines, favourite
     category and reservations."""
     from datetime import date
+    from app.services import fine_credit_service
     db = get_db()
     mid = session['member_id']
     member = db.execute('SELECT * FROM members WHERE id = ?', (mid,)).fetchone()
@@ -194,9 +195,10 @@ def api_profile_summary():
     punctuality = round(returned_on_time / len(returned) * 100) if returned else None
 
     # Fines already on record (only created once a book is returned).
-    fines = db.execute('SELECT status, amount FROM fines WHERE member_id = ?', (mid,)).fetchall()
+    # Unpaid is net of any Wordplay waiver credit already applied.
+    fines = db.execute('SELECT status, amount, waived FROM fines WHERE member_id = ?', (mid,)).fetchall()
     fines_total = sum(f['amount'] for f in fines)
-    fines_unpaid = sum(f['amount'] for f in fines if f['status'] == 'Unpaid')
+    fines_unpaid = sum(f['amount'] - f['waived'] for f in fines if f['status'] == 'Unpaid')
 
     # Fine still accruing on active overdue loans — no DB row exists for this
     # yet, so it must be projected here to avoid looking fine-free while a
@@ -249,6 +251,8 @@ def api_profile_summary():
         'fines_accruing': round(fine_accruing, 2),
         'favourite_category': fav['name'] if fav else None,
         'reservations_active': res_count,
+        'waiver_credit': fine_credit_service.wallet_balance(mid),
+        'fines_waived': fine_credit_service.total_saved(mid),
     })
 
 
@@ -323,7 +327,7 @@ def api_my_history():
                b.title, b.author,
                br.return_date, br.condition_at_return,
                COALESCE(SUM(f.amount), 0) AS fine_total,
-               COALESCE(SUM(CASE WHEN f.status='Unpaid' THEN f.amount END), 0) AS fine_unpaid,
+               COALESCE(SUM(CASE WHEN f.status='Unpaid' THEN f.amount - f.waived END), 0) AS fine_unpaid,
                CASE WHEN COUNT(f.id)=0 THEN NULL
                     WHEN SUM(CASE WHEN f.status='Unpaid' THEN 1 END) > 0 THEN 'Unpaid'
                     ELSE 'Paid' END AS fine_status
@@ -343,7 +347,8 @@ def api_my_history():
 def api_my_fines():
     db = get_db()
     fines = db.execute('''
-        SELECT f.id, f.fine_type, f.amount, f.status, f.paid_date,
+        SELECT f.id, f.fine_type, f.amount, f.waived,
+               ROUND(f.amount - f.waived, 2) AS payable, f.status, f.paid_date,
                b.title, b.author, br.return_date
         FROM fines f
         JOIN book_returns br ON f.return_id = br.id
@@ -523,3 +528,11 @@ def api_wp_redeem():
         return jsonify(wordplay_service.redeem_voucher(session['member_id'], data.get('tier')))
     except ValueError as e:
         return jsonify({'error': str(e)}), 400
+
+
+@portal_bp.route('/api/wordplay/apply-credit', methods=['POST'])
+@api_member_required
+def api_wp_apply_credit():
+    """Apply the member's waiver wallet to their standing unpaid fines now."""
+    from app.services import fine_credit_service
+    return jsonify(fine_credit_service.apply_member_credit(session['member_id']))

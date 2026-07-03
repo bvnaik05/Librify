@@ -137,7 +137,8 @@ CREATE TABLE fines (
     member_id INTEGER NOT NULL REFERENCES members(id),
     fine_type TEXT NOT NULL,  -- 'Overdue' or 'Damage'
     amount REAL NOT NULL,
-    status TEXT DEFAULT 'Unpaid',  -- Unpaid / Paid
+    waived REAL NOT NULL DEFAULT 0, -- rupees knocked off by Wordplay waiver credit
+    status TEXT DEFAULT 'Unpaid',  -- Unpaid / Paid / Waived (fully covered by credit)
     paid_date DATE,
     collected_by INTEGER REFERENCES users(id)
 );
@@ -183,15 +184,28 @@ CREATE TABLE game_coins (
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP
 );
 
--- Fee-waiver vouchers bought with coins. Issued Active; staff apply the credit
--- against a member's fines at the desk.
+-- Fee-waiver vouchers bought with coins. Redeeming tops up a member's "waiver
+-- wallet" (credit_remaining); that credit reduces real fines coupon-style, at
+-- the desk or against standing unpaid rows. Active while credit remains.
 CREATE TABLE game_vouchers (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     member_id INTEGER NOT NULL REFERENCES members(id),
     tier TEXT NOT NULL,              -- Bronze | Silver | Gold
     coins_spent INTEGER NOT NULL,
-    fine_credit REAL NOT NULL,
-    status TEXT DEFAULT 'Active',    -- Active | Redeemed
+    fine_credit REAL NOT NULL,       -- face value in rupees
+    credit_remaining REAL,           -- unused rupees (the wallet balance)
+    status TEXT DEFAULT 'Active',    -- Active (credit left) | Redeemed (spent)
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+);
+
+-- Audit trail of every rupee of waiver credit applied to a fine / at the desk.
+CREATE TABLE fine_waivers (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    member_id INTEGER NOT NULL REFERENCES members(id),
+    fine_id INTEGER REFERENCES fines(id),
+    voucher_id INTEGER REFERENCES game_vouchers(id),
+    amount REAL NOT NULL,
+    note TEXT,
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP
 );
 
@@ -261,3 +275,5 @@ CREATE INDEX IF NOT EXISTS idx_game_plays_member   ON game_plays(member_id);
 CREATE INDEX IF NOT EXISTS idx_game_plays_date     ON game_plays(play_date);
 CREATE INDEX IF NOT EXISTS idx_game_coins_member   ON game_coins(member_id);
 CREATE INDEX IF NOT EXISTS idx_game_vouchers_member ON game_vouchers(member_id);
+CREATE INDEX IF NOT EXISTS idx_fine_waivers_member  ON fine_waivers(member_id);
+CREATE INDEX IF NOT EXISTS idx_fine_waivers_fine    ON fine_waivers(fine_id);

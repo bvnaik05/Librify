@@ -299,8 +299,11 @@ def coin_balance(member_id):
 
 
 def redeem_voucher(member_id, tier):
-    """Spend coins on a fee-waiver voucher. Raises ValueError on bad tier or
+    """Spend coins on a fee-waiver voucher. The voucher's rupee value lands in
+    the member's waiver wallet and is immediately applied to any standing unpaid
+    fines (coupon-at-checkout style). Raises ValueError on bad tier or
     insufficient balance."""
+    from app.services import fine_credit_service
     tier = (tier or '').capitalize()
     if tier not in VOUCHER_TIERS:
         raise ValueError('Unknown voucher tier')
@@ -312,15 +315,24 @@ def redeem_voucher(member_id, tier):
     db = get_db()
     db.execute('INSERT INTO game_coins (member_id, delta, reason) VALUES (?,?,?)',
                (member_id, -cost, f'{tier} voucher'))
-    db.execute('''INSERT INTO game_vouchers (member_id, tier, coins_spent, fine_credit)
-                  VALUES (?,?,?,?)''', (member_id, tier, cost, credit))
+    db.execute('''INSERT INTO game_vouchers (member_id, tier, coins_spent, fine_credit, credit_remaining)
+                  VALUES (?,?,?,?,?)''', (member_id, tier, cost, credit, credit))
     db.commit()
-    return {'tier': tier, 'fine_credit': credit, 'balance': coin_balance(member_id)}
+    # Bank it, then spend it on anything currently owed.
+    applied = fine_credit_service.apply_member_credit(member_id)
+    return {
+        'tier': tier,
+        'fine_credit': credit,
+        'balance': coin_balance(member_id),
+        'applied_to_fines': applied['applied'],
+        'wallet_balance': applied['wallet_balance'],
+        'outstanding': applied['outstanding'],
+    }
 
 
 def my_vouchers(member_id):
     db = get_db()
-    rows = db.execute('''SELECT tier, coins_spent, fine_credit, status, created_at
+    rows = db.execute('''SELECT tier, coins_spent, fine_credit, credit_remaining, status, created_at
                          FROM game_vouchers WHERE member_id=? ORDER BY created_at DESC''',
                       (member_id,)).fetchall()
     return [dict(r) for r in rows]
@@ -354,6 +366,7 @@ def weekly_leaderboard(limit=20, member_id=None):
 
 def summary(member_id):
     """Everything the Wordplay home needs in one call."""
+    from app.services import fine_credit_service
     return {
         'balance': coin_balance(member_id),
         'played_today': {
@@ -362,4 +375,8 @@ def summary(member_id):
         },
         'tiers': VOUCHER_TIERS,
         'vouchers': my_vouchers(member_id),
+        'wallet_balance': fine_credit_service.wallet_balance(member_id),
+        'outstanding_fines': fine_credit_service.outstanding_total(member_id),
+        'total_saved': fine_credit_service.total_saved(member_id),
+        'waiver_history': fine_credit_service.waiver_history(member_id),
     }

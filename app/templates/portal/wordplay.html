@@ -50,6 +50,16 @@
     font-weight:600; font-size:0.8rem; cursor:pointer; width:100%; }
   .voucher-btn:disabled { background:#f0ede8; color:#bbb; cursor:default; }
   .voucher-btn:disabled:hover { transform:none; box-shadow:none; }
+  /* Waiver wallet */
+  .wallet { display:flex; align-items:center; justify-content:space-between; gap:1rem;
+    background:linear-gradient(135deg,#14231d,#223c33); color:#fff; border-radius:14px;
+    padding:1rem 1.25rem; margin-bottom:1.1rem; }
+  .wallet-lbl { font-size:0.7rem; text-transform:uppercase; letter-spacing:.07em; color:#9fc0b4; }
+  .wallet-val { font-size:1.6rem; font-weight:800; line-height:1.1; }
+  .wallet-sub { font-size:0.76rem; color:#b7cec4; margin-top:0.25rem; max-width:32rem; }
+  .wallet-apply { flex:none; padding:0.55rem 1.1rem; background:#fff; color:#14231d; border:none;
+    border-radius:999px; font-weight:600; font-size:0.82rem; cursor:pointer; }
+
   .owned { font-size:0.82rem; color:#888; }
   .owned-chip { display:inline-block; background:#f0ede8; border-radius:8px; padding:0.25rem 0.6rem; margin:0.2rem 0.2rem 0 0; font-size:0.75rem; }
 
@@ -135,9 +145,21 @@
 <div class="lb" id="leaderboard"><div class="lb-empty">Loading…</div></div>
 
 <!-- Vouchers -->
-<h2 class="wp-section-title">Spend your coins</h2>
+<h2 class="wp-section-title">Spend your coins on fee waivers</h2>
+
+<!-- Waiver wallet -->
+<div class="wallet" id="wallet">
+  <div class="wallet-main">
+    <div class="wallet-lbl">Waiver credit</div>
+    <div class="wallet-val">₹<span id="wallet-balance">0</span></div>
+    <div class="wallet-sub" id="wallet-sub">Redeem a voucher to build credit that knocks money off your fines.</div>
+  </div>
+  <button class="wallet-apply" id="wallet-apply" onclick="applyCredit()" style="display:none;">Apply to my fines</button>
+</div>
+
 <div class="voucher-grid" id="voucher-grid"></div>
 <div class="owned" id="owned-vouchers"></div>
+<div class="owned" id="waiver-history" style="margin-top:0.6rem;"></div>
 
 <!-- ── Odd Book overlay ── -->
 <div class="game-overlay" id="ob-overlay">
@@ -226,6 +248,23 @@ function renderLeaderboard(lb) {
 }
 
 function renderVouchers(sum) {
+  // Waiver wallet
+  document.getElementById('wallet-balance').textContent = (sum.wallet_balance || 0).toFixed(0);
+  const sub = document.getElementById('wallet-sub');
+  const applyBtn = document.getElementById('wallet-apply');
+  if (sum.outstanding_fines > 0 && sum.wallet_balance > 0) {
+    sub.textContent = `You owe ₹${sum.outstanding_fines.toFixed(0)} in fines — use your credit to knock it down.`;
+    applyBtn.style.display = '';
+  } else if (sum.outstanding_fines > 0) {
+    sub.textContent = `You owe ₹${sum.outstanding_fines.toFixed(0)} in fines. Redeem a voucher to reduce it.`;
+    applyBtn.style.display = 'none';
+  } else {
+    sub.textContent = sum.total_saved > 0
+      ? `You've waived ₹${sum.total_saved.toFixed(0)} in fines so far. Credit auto-applies at the return desk.`
+      : 'Redeem a voucher to build credit that knocks money off your fines — at the desk or here.';
+    applyBtn.style.display = 'none';
+  }
+
   const grid = document.getElementById('voucher-grid');
   grid.innerHTML = Object.entries(sum.tiers).map(([tier, t]) => {
     const afford = sum.balance >= t.coins;
@@ -237,10 +276,19 @@ function renderVouchers(sum) {
         ${afford ? 'Redeem' : (t.coins - sum.balance) + ' more'}</button>
     </div>`;
   }).join('');
+
   const owned = document.getElementById('owned-vouchers');
   owned.innerHTML = sum.vouchers.length
-    ? 'Your vouchers: ' + sum.vouchers.map(v =>
-        `<span class="owned-chip">${v.tier} · ₹${v.fine_credit} · ${v.status}</span>`).join('')
+    ? 'Your vouchers: ' + sum.vouchers.map(v => {
+        const left = v.credit_remaining != null ? v.credit_remaining : v.fine_credit;
+        return `<span class="owned-chip">${v.tier} · ₹${left} left · ${v.status}</span>`;
+      }).join('')
+    : '';
+
+  const hist = document.getElementById('waiver-history');
+  hist.innerHTML = (sum.waiver_history && sum.waiver_history.length)
+    ? 'Recent waivers: ' + sum.waiver_history.map(h =>
+        `<span class="owned-chip">₹${h.amount} off${h.title ? ' · ' + esc(h.title) : ''}</span>`).join('')
     : '';
 }
 
@@ -248,7 +296,18 @@ async function redeem(tier) {
   if (!confirm(`Redeem a ${tier} voucher for ₹${window._tiers[tier].credit} off your fines?`)) return;
   try {
     const r = await papi('/api/wordplay/redeem', { method:'POST', body: JSON.stringify({ tier }) });
-    showToast(`${tier} voucher redeemed — show it at the desk to waive ₹${r.fine_credit}.`);
+    if (r.applied_to_fines > 0)
+      showToast(`${tier} redeemed — ₹${r.applied_to_fines} taken straight off your fines!`);
+    else
+      showToast(`${tier} redeemed — ₹${r.wallet_balance} credit ready for your next fine.`);
+    loadWP();
+  } catch (e) { showToast(e.message, 'error'); }
+}
+
+async function applyCredit() {
+  try {
+    const r = await papi('/api/wordplay/apply-credit', { method:'POST', body:'{}' });
+    showToast(r.applied > 0 ? `₹${r.applied} of credit applied to your fines.` : 'No fines to apply credit to.');
     loadWP();
   } catch (e) { showToast(e.message, 'error'); }
 }

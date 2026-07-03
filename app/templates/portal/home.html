@@ -269,7 +269,8 @@ async function loadHome() {
   // the fine still accruing on any active overdue loan — a fine record isn't
   // created until the book is returned, so without this an overdue loan
   // looked fine-free here while "Book on Loan" showed it was late.
-  const unpaid = fines.filter(f => f.status === 'Unpaid').reduce((s,f) => s + f.amount, 0);
+  const unpaid = fines.filter(f => f.status === 'Unpaid')
+    .reduce((s,f) => s + (f.payable != null ? f.payable : f.amount), 0);
   const accruing = issues.filter(i => i.is_overdue).reduce((s,i) => s + (i.projected_fine || 0), 0);
   const totalDue = unpaid + accruing;
   document.getElementById('s-fines').textContent = totalDue > 0 ? '₹' + totalDue.toFixed(0) : '—';
