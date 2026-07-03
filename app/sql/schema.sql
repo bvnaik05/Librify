@@ -21,9 +21,7 @@ CREATE TABLE books (
     category_id INTEGER REFERENCES categories(id),
     edition TEXT,
     total_copies INTEGER DEFAULT 0,
-    available_copies INTEGER DEFAULT 0,
-    gutenberg_id      INTEGER DEFAULT NULL,
-    gutenberg_checked INTEGER DEFAULT 0   -- 0=unchecked, 1=checked
+    available_copies INTEGER DEFAULT 0
 );
 
 -- Represents ONE physical copy of a book
@@ -162,37 +160,6 @@ INSERT INTO library_settings (key, value, description) VALUES
     ('overdue_suspend_days', '40', 'Days overdue after which a member is automatically suspended'),
     ('reservation_hold_days', '3', 'Days a returned copy is held for the next reserver before the reservation expires');
 
--- Cache of fetched + cleaned Gutenberg book HTML (avoids re-fetching on every open)
--- gutenberg_id is nullable: some books are resolved via title/author search
--- without a known Gutenberg id.
-CREATE TABLE IF NOT EXISTS book_content_cache (
-    book_id      INTEGER PRIMARY KEY REFERENCES books(id),
-    gutenberg_id INTEGER,
-    html         TEXT NOT NULL,
-    chapters     TEXT NOT NULL,
-    cached_at    DATETIME DEFAULT CURRENT_TIMESTAMP
-);
-
--- Cache of fetched book descriptions + author bios (Wikipedia / Google Books)
-CREATE TABLE IF NOT EXISTS book_meta_cache (
-    book_id     INTEGER PRIMARY KEY REFERENCES books(id),
-    description TEXT,
-    author_bio  TEXT,
-    cached_at   DATETIME DEFAULT CURRENT_TIMESTAMP
-);
-
--- Member digital (e-book) rentals from the portal
-CREATE TABLE IF NOT EXISTS digital_rentals (
-    id           INTEGER PRIMARY KEY AUTOINCREMENT,
-    member_id    INTEGER NOT NULL REFERENCES members(id),
-    book_id      INTEGER NOT NULL REFERENCES books(id),
-    gutenberg_id INTEGER,
-    rental_start DATE NOT NULL,
-    rental_end   DATE NOT NULL,
-    amount       REAL NOT NULL DEFAULT 15.0,
-    status       TEXT NOT NULL DEFAULT 'Active'  -- Active / Expired
-);
-
 -- Audit trail for all significant actions
 CREATE TABLE audit_log (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -248,10 +215,6 @@ CREATE INDEX IF NOT EXISTS idx_waitlist_member      ON waitlist(member_id);
 CREATE INDEX IF NOT EXISTS idx_donations_copy ON book_donations(copy_id);
 CREATE INDEX IF NOT EXISTS idx_purchases_copy ON book_purchases(copy_id);
 CREATE INDEX IF NOT EXISTS idx_discards_copy  ON book_discards(copy_id);
-
--- digital_rentals: portal history + expiry sweeps
-CREATE INDEX IF NOT EXISTS idx_rentals_member ON digital_rentals(member_id);
-CREATE INDEX IF NOT EXISTS idx_rentals_status ON digital_rentals(status);
 
 -- audit_log: newest-first listing and per-entity/user history
 CREATE INDEX IF NOT EXISTS idx_audit_timestamp ON audit_log(timestamp);

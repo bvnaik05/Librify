@@ -19,7 +19,10 @@
       --ease: cubic-bezier(0.16, 1, 0.3, 1);
     }
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
-    html { scroll-behavior: smooth; }
+    /* Slightly smaller overall + very slightly softer colours. zoom on <html>
+       scales px & rem together; filter on the root keeps fixed nav anchored to
+       the viewport (html is its own containing block). */
+    html { scroll-behavior: smooth; zoom: 0.95; filter: saturate(0.92); }
     body {
       font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
       background: var(--bg);
@@ -236,6 +239,15 @@
       .tile.lg { width: 80px; height: 80px; font-size: 1.9rem; }
       .tile.md { width: 64px; height: 64px; font-size: 1.5rem; }
       .tile.sm { width: 50px; height: 50px; font-size: 1.2rem; }
+    }
+    /* The scattered emoji tiles are decorative only (aria-hidden). On wide,
+       tall screens they float clear of the centred rating text, but once the
+       viewport is narrow OR short the centred "Average rating" copy grows into
+       the same band and the bottom tiles overlap it. Hide the tiles whenever
+       space is tight — covers small screens and resized desktop windows alike,
+       so the text is never covered at any size. */
+    @media (max-width: 1024px), (max-height: 760px) {
+      .tiles { display: none; }
     }
     @media (prefers-reduced-motion: reduce) {
       *, *::before, *::after { animation-duration: 0.01ms !important; animation-delay: 0s !important; transition-duration: 0.01ms !important; }
@@ -509,7 +521,6 @@
     <a class="brand" href="/" style="font-size:1rem;"><span class="mark" style="width:24px;height:24px;font-size:0.85rem;">L</span>Librify</a>
     <div class="foot-links">
       <a href="/portal/catalogue">Catalogue</a>
-      <a href="/portal/ebooks">Read online</a>
       <a href="/dashboard">Staff portal</a>
     </div>
     <span>© 2026 Librify</span>

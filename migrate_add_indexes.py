@@ -34,8 +34,6 @@ INDEXES = [
     "CREATE INDEX IF NOT EXISTS idx_donations_copy       ON book_donations(copy_id)",
     "CREATE INDEX IF NOT EXISTS idx_purchases_copy       ON book_purchases(copy_id)",
     "CREATE INDEX IF NOT EXISTS idx_discards_copy        ON book_discards(copy_id)",
-    "CREATE INDEX IF NOT EXISTS idx_rentals_member       ON digital_rentals(member_id)",
-    "CREATE INDEX IF NOT EXISTS idx_rentals_status       ON digital_rentals(status)",
     "CREATE INDEX IF NOT EXISTS idx_audit_timestamp      ON audit_log(timestamp)",
     "CREATE INDEX IF NOT EXISTS idx_audit_user           ON audit_log(user_id)",
     "CREATE INDEX IF NOT EXISTS idx_audit_entity         ON audit_log(entity_type, entity_id)",

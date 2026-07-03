@@ -1,9 +1,11 @@
 from flask import Blueprint, request, session, jsonify
 from app.services import auth_service
+from app.extensions import limiter
 
 auth_bp = Blueprint('auth', __name__, url_prefix='/api/auth')
 
 @auth_bp.route('/login', methods=['POST'])
+@limiter.limit('10 per minute')   # throttle staff-login brute force
 def login():
     data = request.get_json() or {}
     try:

@@ -23,6 +23,10 @@
       --bg: #fafafa; --line: #ececec; --pill: #f4f4f4;
       --ease: cubic-bezier(0.16, 1, 0.3, 1);
     }
+    /* Slightly smaller overall + very slightly softer colours. zoom on <html>
+       scales px & rem together; filter on the root keeps fixed sidebar/modals
+       anchored to the viewport (html is its own containing block). */
+    html { zoom: 0.95; filter: saturate(0.92); }
     /* Inter everywhere — the !important beats the per-page inline serif
        declarations so typography unifies without editing every page. */
     * { font-family: 'Inter', system-ui, -apple-system, sans-serif !important; }
@@ -74,11 +78,52 @@
       position: fixed; bottom: 1.5rem; right: 1.5rem; z-index: 50;
       padding: 0.7rem 1.1rem; border-radius: 12px;
       font-size: 0.875rem; font-weight: 500; color: #fff; box-shadow: 0 10px 30px rgba(0,0,0,0.18);
-      transition: opacity 0.3s;
+      transition: opacity 0.3s var(--ease), transform 0.3s var(--ease);
     }
-    #toast.hidden { opacity: 0; pointer-events: none; }
+    #toast.hidden { opacity: 0; transform: translateY(12px); pointer-events: none; }
     #toast.toast-success { background: var(--ink); }
     #toast.toast-error { background: #b91c1c; }
+
+    /* ── UX polish (global) ─────────────────────────────────────────
+       Small, consistent motion + accessibility touches that apply to
+       every admin page through this shared base. */
+
+    html { scroll-behavior: smooth; }
+
+    /* Keyboard focus is always visible; mouse focus stays clean because
+       :focus-visible only fires for keyboard/AT navigation. */
+    a:focus-visible, button:focus-visible, .nav-link:focus-visible,
+    [tabindex]:focus-visible, .stat-card:focus-visible {
+      outline: 2px solid var(--ink); outline-offset: 2px; border-radius: 8px;
+    }
+
+    /* Buttons get a subtle lift on hover and a tactile press. */
+    button:not(:disabled):hover { transform: translateY(-1px); }
+    button:not(:disabled):active { transform: translateY(0) scale(0.985); }
+    .nav-link:active { transform: scale(0.99); }
+
+    /* Content settles in on load rather than snapping. */
+    main > div { animation: pageIn 0.4s var(--ease) both; }
+    @keyframes pageIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+
+    /* Modals fade the backdrop and float the panel up on open. */
+    .modal-overlay:not(.hidden) { animation: overlayIn 0.2s var(--ease); }
+    .modal-overlay > div { animation: panelIn 0.28s var(--ease); }
+    @keyframes overlayIn { from { opacity: 0; } to { opacity: 1; } }
+    @keyframes panelIn { from { opacity: 0; transform: translateY(10px) scale(0.98); } to { opacity: 1; transform: none; } }
+
+    /* Quieter, thinner scrollbars that match the neutral palette. */
+    * { scrollbar-width: thin; scrollbar-color: #d4d4d4 transparent; }
+    *::-webkit-scrollbar { width: 9px; height: 9px; }
+    *::-webkit-scrollbar-thumb { background: #dcdcdc; border-radius: 8px; border: 2px solid var(--bg); }
+    *::-webkit-scrollbar-thumb:hover { background: #c4c4c4; }
+    *::-webkit-scrollbar-track { background: transparent; }
+
+    /* Honour users who ask the OS to reduce motion. */
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { animation-duration: 0.001ms !important; transition-duration: 0.001ms !important; scroll-behavior: auto !important; }
+      button:hover, button:active, .nav-link:active { transform: none !important; }
+    }
   </style>
 </head>
 <body class="min-h-screen flex" style="background:var(--bg);color:var(--ink);">
@@ -204,7 +249,9 @@
       return data;
     }
 
-    // Auto-reload when Flask restarts.
+    {% if config.DEBUG %}
+    // Dev only: auto-reload when the Flask dev server restarts. Gated behind
+    // DEBUG so production doesn't poll every 1.5s or reload on a transient blip.
     // Never reload while a long operation (e.g. an OCR bill scan) is running —
     // a mid-flight reload would abort its request and surface a "network error".
     // Also require two consecutive misses before declaring the server down, so a
@@ -218,8 +265,23 @@
         _downStreak = 0;
       } catch { _downStreak++; }
     }, 1500);
+    {% endif %}
 
     loadSession();
+
+    // ── Modal ergonomics (global) ────────────────────────────────────
+    // Any `.modal-overlay` can be dismissed with Escape or a backdrop
+    // click, not just its ✕ button. Pages that need cleanup on close keep
+    // their own close handlers and reset state when the modal is reopened.
+    function dismissModal(el) { if (el) el.classList.add('hidden'); }
+    document.addEventListener('keydown', (e) => {
+      if (e.key !== 'Escape') return;
+      const open = [...document.querySelectorAll('.modal-overlay:not(.hidden)')].pop();
+      dismissModal(open);
+    });
+    document.addEventListener('mousedown', (e) => {
+      if (e.target.classList && e.target.classList.contains('modal-overlay')) dismissModal(e.target);
+    });
   </script>
   {% block scripts %}{% endblock %}
 </body>

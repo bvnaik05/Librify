@@ -1,6 +1,7 @@
 from functools import wraps
 from flask import Blueprint, render_template, request, session, jsonify, redirect, url_for, Response, current_app
 from app.database import get_db
+from app.extensions import limiter
 import urllib.request, json as _json, re as _re
 
 portal_bp = Blueprint('portal', __name__, url_prefix='/portal')
@@ -90,268 +91,10 @@ def history():
 def profile():
     return render_template('portal/profile.html')
 
-@portal_bp.route('/ebooks')
-@member_login_required
-def ebooks():
-    return render_template('portal/ebooks.html')
-
-@portal_bp.route('/reader/<int:book_id>')
-@member_login_required
-def reader(book_id):
-    db = get_db()
-    book = db.execute('SELECT id, title, author FROM books WHERE id=?', (book_id,)).fetchone()
-    if not book:
-        return "Book not found", 404
-    gid = request.args.get('gid', '')
-    return render_template('portal/reader.html', book=dict(book), gid=gid)
-
-@portal_bp.route('/api/book-info/<int:book_id>')
-@api_member_required
-def api_book_info(book_id):
-    """Return description + author bio for a book. Cached after first fetch."""
-    import ssl
-    db = get_db()
-
-    # Serve from cache
-    cached = db.execute(
-        'SELECT description, author_bio FROM book_meta_cache WHERE book_id=?', (book_id,)
-    ).fetchone()
-    if cached:
-        return jsonify({'description': cached['description'], 'author_bio': cached['author_bio']})
-
-    book = db.execute('SELECT title, author, isbn FROM books WHERE id=?', (book_id,)).fetchone()
-    if not book:
-        return jsonify({'error': 'not found'}), 404
-
-    ctx  = ssl.create_default_context()
-    HDRS = {'User-Agent': 'Mozilla/5.0 (compatible; Librify/1.0)'}
-
-    description = None
-    author_bio  = None
-
-    def wiki_summary(title):
-        """Fetch Wikipedia page summary for a given title."""
-        slug = urllib.request.quote(title.replace(' ', '_'))
-        url  = f'https://en.wikipedia.org/api/rest_v1/page/summary/{slug}'
-        req  = urllib.request.Request(url, headers=HDRS)
-        with urllib.request.urlopen(req, timeout=8, context=ctx) as r:
-            data = _json.loads(r.read())
-        return data.get('extract', '').strip()
-
-    # 1. Book description — Wikipedia is most reliable for classic literature
-    for title_attempt in [book['title'],
-                           _re.sub(r'\s*[;:,].*', '', book['title'])]:  # try shortened title too
-        try:
-            extract = wiki_summary(title_attempt)
-            if extract and len(extract) > 60:
-                # Trim to ~420 chars at sentence boundary to keep it spoiler-free
-                if len(extract) > 440:
-                    cut = extract[:440].rfind('.')
-                    extract = extract[:cut + 1] if cut > 150 else extract[:440] + '…'
-                description = extract
-                break
-        except Exception:
-            continue
-
-    # 2. Fallback — Google Books API
-    if not description:
-        try:
-            q   = urllib.request.quote(f'intitle:{book["title"]} inauthor:{book["author"]}')
-            url = f'https://www.googleapis.com/books/v1/volumes?q={q}&maxResults=1&langRestrict=en'
-            req = urllib.request.Request(url, headers=HDRS)
-            with urllib.request.urlopen(req, timeout=8, context=ctx) as r:
-                data = _json.loads(r.read())
-            items = data.get('items', [])
-            if items:
-                raw = _re.sub(r'<[^>]+>', '', items[0].get('volumeInfo', {}).get('description', '')).strip()
-                if raw:
-                    if len(raw) > 440:
-                        cut = raw[:440].rfind('.')
-                        raw = raw[:cut + 1] if cut > 150 else raw[:440] + '…'
-                    description = raw
-        except Exception:
-            pass
-
-    # 3. Author bio — Wikipedia summary for the author
-    try:
-        bio_extract = wiki_summary(book['author'])
-        if bio_extract:
-            # Keep only the first sentence
-            first_sentence = bio_extract.split('.')[0].strip()
-            author_bio = first_sentence + '.'
-    except Exception:
-        pass
-
-    # 4. Fallback author bio from Open Library
-    if not author_bio:
-        try:
-            author_q = urllib.request.quote(book['author'])
-            url = f'https://openlibrary.org/search/authors.json?q={author_q}&limit=1'
-            req = urllib.request.Request(url, headers=HDRS)
-            with urllib.request.urlopen(req, timeout=6, context=ctx) as r:
-                data = _json.loads(r.read())
-            docs = data.get('docs', [])
-            if docs:
-                doc   = docs[0]
-                birth = doc.get('birth_date', '')
-                death = doc.get('death_date', '')
-                dates = f' ({birth}–{death})' if birth else ''
-                top   = doc.get('top_work', '')
-                known = f', best known for <em>{top}</em>' if top else ''
-                author_bio = f'{book["author"]}{dates} was a celebrated author{known}.'
-        except Exception:
-            pass
-
-    # Persist
-    db.execute(
-        'INSERT OR REPLACE INTO book_meta_cache (book_id, description, author_bio) VALUES (?,?,?)',
-        (book_id, description, author_bio)
-    )
-    db.commit()
-
-    return jsonify({'description': description, 'author_bio': author_bio})
-
-
-@portal_bp.route('/api/gutenberg-content/<int:book_id>')
-def gutenberg_content(book_id):
-    """Return cleaned book HTML + chapter list as JSON. Caches result in DB after first fetch."""
-    import ssl
-    db = get_db()
-
-    # ── Serve from cache if available ───────────────────────────────
-    cached = db.execute(
-        'SELECT html, chapters FROM book_content_cache WHERE book_id=?', (book_id,)
-    ).fetchone()
-    if cached:
-        return Response(
-            f'{{"html":{_json.dumps(cached["html"])},"chapters":{cached["chapters"]}}}',
-            content_type='application/json'
-        )
-    book = db.execute('SELECT title, author FROM books WHERE id=?', (book_id,)).fetchone()
-    if not book:
-        return jsonify({'error': 'not found'}), 404
-
-    gid  = request.args.get('gid', '').strip()
-    ctx  = ssl.create_default_context()
-    HDRS = {'User-Agent': 'Mozilla/5.0 (compatible; Librify/1.0)',
-            'Accept': 'text/html,application/xhtml+xml'}
-
-    def fetch(url, timeout=14):
-        req = urllib.request.Request(url, headers=HDRS)
-        with urllib.request.urlopen(req, timeout=timeout, context=ctx) as r:
-            return r.read().decode('utf-8', errors='replace')
-
-    # ── Resolve read URL ────────────────────────────────────────────
-    read_url = None
-    if gid:
-        for candidate in [
-            f"https://www.gutenberg.org/cache/epub/{gid}/pg{gid}-images.html",
-            f"https://www.gutenberg.org/files/{gid}/{gid}-h/{gid}-h.htm",
-            f"https://www.gutenberg.org/files/{gid}/{gid}-h.html",
-        ]:
-            try:
-                urllib.request.urlopen(
-                    urllib.request.Request(candidate, headers=HDRS, method='HEAD'),
-                    timeout=5, context=ctx)
-                read_url = candidate
-                break
-            except Exception:
-                continue
-
-    if not read_url:
-        try:
-            q = urllib.request.quote(f"{book['title']} {book['author']}")
-            with urllib.request.urlopen(
-                    urllib.request.Request(f"https://gutendex.com/books/?search={q}&mime_type=text%2Fhtml", headers=HDRS),
-                    timeout=8, context=ctx) as r:
-                meta = _json.loads(r.read())
-            fmts = (meta.get('results') or [{}])[0].get('formats', {})
-            read_url = (fmts.get('text/html; charset=utf-8') or fmts.get('text/html')
-                        or next((v for k, v in fmts.items() if 'html' in k), None))
-        except Exception:
-            pass
-
-    if not read_url:
-        return jsonify({'error': 'not_on_gutenberg'}), 404
-
-    try:
-        raw = fetch(read_url)
-    except Exception as e:
-        return jsonify({'error': str(e)}), 502
-
-    # ── Rewrite relative URLs ────────────────────────────────────────
-    base = 'https://www.gutenberg.org/' + read_url.split('gutenberg.org/')[-1].rsplit('/', 1)[0] + '/'
-    def abs_url(m):
-        attr, url = m.group(1), m.group(2)
-        if url.startswith(('https://', 'http://', '//', '#', 'mailto:', 'data:')):
-            return m.group(0)
-        return attr + ('https://www.gutenberg.org' + url if url.startswith('/') else base + url)
-    raw = _re.sub(r'((?:href|src|action)=["\'])([^"\']+)', abs_url, raw)
-
-    # ── Strip Gutenberg preamble ─────────────────────────────────────
-    # Cut everything before the START marker line
-    marker = _re.search(r'\*{3}\s*START OF (?:THE |THIS )?PROJECT GUTENBERG', raw, _re.IGNORECASE)
-    if marker:
-        # Move past the enclosing tag
-        after = raw[marker.end():]
-        tag_end = after.find('>')
-        raw = after[tag_end + 1:] if tag_end != -1 else after
-
-    # Cut the END marker and everything after
-    end_marker = _re.search(r'\*{3}\s*END OF (?:THE |THIS )?PROJECT GUTENBERG', raw, _re.IGNORECASE)
-    if end_marker:
-        # Walk back to opening tag
-        chunk = raw[:end_marker.start()]
-        last_tag = chunk.rfind('<')
-        raw = raw[:last_tag] if last_tag != -1 else chunk
-
-    # ── Extract <body> inner content only ───────────────────────────
-    body_m = _re.search(r'<body[^>]*>(.*)</body>', raw, _re.IGNORECASE | _re.DOTALL)
-    content = body_m.group(1) if body_m else raw
-
-    # ── Tag headings with IDs and collect chapter list ───────────────
-    chapters = []
-    counter  = [0]
-    def tag_heading(m):
-        tag, attrs, inner = m.group(1), m.group(2), m.group(3)
-        text = _re.sub(r'<[^>]+>', '', inner).strip()
-        if not text or len(text) > 120:
-            return m.group(0)
-        # Skip if already has an id
-        if 'id=' in attrs.lower():
-            existing_id = _re.search(r'id=["\']([^"\']+)', attrs)
-            if existing_id:
-                chapters.append({'id': existing_id.group(1), 'title': text, 'level': int(tag[1])})
-                return m.group(0)
-        counter[0] += 1
-        cid = f'ch-{counter[0]}'
-        chapters.append({'id': cid, 'title': text, 'level': int(tag[1])})
-        return f'<{tag} id="{cid}"{attrs}>{inner}</{tag}>'
-    content = _re.sub(r'<(h[123])([^>]*)>(.*?)</h[123]>', tag_heading, content,
-                      flags=_re.IGNORECASE | _re.DOTALL)
-
-    chapters_json = _json.dumps(chapters)
-
-    # ── Persist to cache ─────────────────────────────────────────────
-    try:
-        gid_int = int(gid) if gid else None
-        db.execute(
-            'INSERT OR REPLACE INTO book_content_cache (book_id, gutenberg_id, html, chapters) VALUES (?,?,?,?)',
-            (book_id, gid_int, content, chapters_json)
-        )
-        db.commit()
-    except Exception:
-        pass
-
-    return Response(
-        f'{{"html":{_json.dumps(content)},"chapters":{chapters_json}}}',
-        content_type='application/json'
-    )
-
-
 # ── Auth API ──────────────────────────────────────────────────────
 
 @portal_bp.route('/auth/signup', methods=['POST'])
+@limiter.limit('10 per hour')     # cap new-account creation per IP
 def auth_signup():
     from app.services import member_auth_service
     data = request.get_json() or {}
@@ -365,6 +108,7 @@ def auth_signup():
 
 
 @portal_bp.route('/auth/login', methods=['POST'])
+@limiter.limit('15 per minute')   # throttle member-login brute force
 def auth_login():
     from app.services import member_auth_service
     data = request.get_json() or {}
@@ -383,6 +127,7 @@ def auth_login():
 
 
 @portal_bp.route('/auth/google', methods=['POST'])
+@limiter.limit('20 per minute')   # bound token-verification calls per IP
 def auth_google():
     from app.services import member_auth_service
     data = request.get_json() or {}
@@ -416,7 +161,7 @@ def api_profile():
 def api_profile_summary():
     """Aggregate a member's whole borrowing behaviour into one payload for the
     profile page: membership, lifetime loan stats, punctuality, fines, favourite
-    category, reservations and digital rentals."""
+    category and reservations."""
     from datetime import date
     db = get_db()
     mid = session['member_id']
@@ -468,16 +213,11 @@ def api_profile_summary():
         GROUP BY cat.name ORDER BY c DESC LIMIT 1
     ''', (mid,)).fetchone()
 
-    # Reservations + digital rentals
+    # Reservations
     res_count = db.execute(
         "SELECT COUNT(*) AS c FROM waitlist WHERE member_id = ? AND status IN ('Waiting','Notified')",
         (mid,)
     ).fetchone()['c']
-    rentals = db.execute('''
-        SELECT COUNT(*) AS total,
-               COALESCE(SUM(CASE WHEN status='Active' AND rental_end >= date('now') THEN 1 ELSE 0 END), 0) AS active
-        FROM digital_rentals WHERE member_id = ?
-    ''', (mid,)).fetchone()
 
     expiry = member['membership_expiry']
     days_left = None
@@ -504,8 +244,6 @@ def api_profile_summary():
         'fines_accruing': round(fine_accruing, 2),
         'favourite_category': fav['name'] if fav else None,
         'reservations_active': res_count,
-        'rentals_total': rentals['total'],
-        'rentals_active': rentals['active'],
     })
 
 
@@ -612,6 +350,18 @@ def api_my_fines():
     ''', (session['member_id'],)).fetchall()
     return jsonify([dict(f) for f in fines])
 
+@portal_bp.route('/api/recommendation')
+@api_member_required
+def api_recommendation():
+    """One book to nudge the member to borrow next — 80% a title close to their
+    taste, 20% a fresh pick to widen it. See recommendation_service."""
+    from app.services import recommendation_service
+    rec = recommendation_service.get_recommendation(session['member_id'])
+    if not rec:
+        return jsonify(None)
+    return jsonify(rec)
+
+
 @portal_bp.route('/api/catalogue')
 @api_member_required
 def api_catalogue():
@@ -675,118 +425,6 @@ def api_cancel_reservation(reservation_id):
         return jsonify(reservation_service.cancel(reservation_id, member_id=session['member_id']))
     except ValueError as e:
         return jsonify({'error': str(e)}), 400
-
-def _gutenberg_lookup_network(title, author):
-    """Call gutendex once and return (gutenberg_id or None)."""
-    import ssl
-    ctx   = ssl.create_default_context()
-    query = urllib.request.quote(f"{title} {author}")
-    url   = f"https://gutendex.com/books/?search={query}&mime_type=text%2Fhtml"
-    try:
-        req = urllib.request.Request(url, headers={'User-Agent': 'Mozilla/5.0 (compatible; Librify/1.0)'})
-        with urllib.request.urlopen(req, timeout=8, context=ctx) as resp:
-            data = _json.loads(resp.read())
-        results = data.get('results', [])
-        if results:
-            return results[0]['id']
-    except Exception:
-        pass
-    return None
-
-
-@portal_bp.route('/api/gutenberg-lookup')
-@api_member_required
-def api_gutenberg_lookup():
-    """Per-book lookup — checks DB cache first, hits network only if unseen."""
-    title   = request.args.get('title', '').strip()
-    author  = request.args.get('author', '').strip()
-    book_id = request.args.get('book_id', '').strip()
-    if not title:
-        return jsonify({'found': False})
-
-    db = get_db()
-
-    # Return cached result immediately
-    if book_id:
-        row = db.execute('SELECT gutenberg_id, gutenberg_checked FROM books WHERE id=?', (book_id,)).fetchone()
-        if row and row['gutenberg_checked']:
-            gid = row['gutenberg_id']
-            return jsonify({'found': bool(gid), 'gutenberg_id': gid} if gid else {'found': False})
-
-    # Network call
-    gid = _gutenberg_lookup_network(title, author)
-
-    # Persist result so we never call the network again for this book
-    if book_id:
-        db.execute('UPDATE books SET gutenberg_id=?, gutenberg_checked=1 WHERE id=?', (gid, book_id))
-        db.commit()
-
-    if gid:
-        return jsonify({'found': True, 'gutenberg_id': gid})
-    return jsonify({'found': False})
-
-
-@portal_bp.route('/api/gutenberg-all')
-@api_member_required
-def api_gutenberg_all():
-    """Return all books with their cached Gutenberg status in one query.
-       For books not yet checked, returns them with checked=False so the
-       client can fire individual lookups only for those.
-    """
-    db = get_db()
-    rows = db.execute('''
-        SELECT b.id, b.isbn, b.title, b.author, c.name as category_name,
-               b.available_copies, b.gutenberg_id, b.gutenberg_checked
-        FROM books b LEFT JOIN categories c ON b.category_id = c.id
-        ORDER BY c.name, b.title
-    ''').fetchall()
-    return jsonify([dict(r) for r in rows])
-
-
-@portal_bp.route('/api/digital-rent', methods=['POST'])
-@api_member_required
-def api_digital_rent():
-    data    = request.get_json() or {}
-    book_id = data.get('book_id')
-    gutenberg_id = data.get('gutenberg_id')
-    if not book_id:
-        return jsonify({'error': 'book_id required'}), 400
-
-    db = get_db()
-    book = db.execute('SELECT id, title FROM books WHERE id=?', (book_id,)).fetchone()
-    if not book:
-        return jsonify({'error': 'Book not found'}), 404
-
-    # Check for an already-active rental
-    existing = db.execute(
-        "SELECT id, rental_end FROM digital_rentals WHERE member_id=? AND book_id=? AND status='Active' AND rental_end >= date('now')",
-        (session['member_id'], book_id)
-    ).fetchone()
-    if existing:
-        return jsonify({'error': f"You already have an active rental until {existing['rental_end']}"}), 400
-
-    db.execute(
-        "INSERT INTO digital_rentals (member_id, book_id, gutenberg_id, rental_start, rental_end, amount, status) "
-        "VALUES (?, ?, ?, date('now'), date('now','+7 days'), 15.0, 'Active')",
-        (session['member_id'], book_id, gutenberg_id)
-    )
-    db.commit()
-    return jsonify({'message': 'Rental activated for 7 days', 'amount': 15.0})
-
-
-@portal_bp.route('/api/my-digital-rentals')
-@api_member_required
-def api_my_digital_rentals():
-    db = get_db()
-    rows = db.execute('''
-        SELECT dr.id, dr.rental_start, dr.rental_end, dr.amount, dr.gutenberg_id, dr.status,
-               b.title, b.author,
-               CASE WHEN dr.rental_end >= date('now') AND dr.status='Active' THEN 1 ELSE 0 END as is_active
-        FROM digital_rentals dr JOIN books b ON dr.book_id = b.id
-        WHERE dr.member_id = ? ORDER BY dr.rental_start DESC
-    ''', (session['member_id'],)).fetchall()
-    return jsonify([dict(r) for r in rows])
-
 
 @portal_bp.route('/api/my-reservations')
 @api_member_required

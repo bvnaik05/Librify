@@ -269,7 +269,20 @@ let _memberTimer = {};
 async function loadMembers() { _allMembers = await api('/members'); }
 
 // ── Modal helpers ─────────────────────────────────────────────────
-function openModal(id) { document.getElementById(id).classList.remove('hidden'); }
+// Reset on open so a modal is always clean, regardless of how it was
+// last closed (✕ button, Escape, or a backdrop click).
+function openModal(id) {
+  if (id === 'issue-modal') {
+    clearMember('i'); clearBook();
+    document.getElementById('q-issue-msg').style.display = 'none';
+  } else if (id === 'return-modal') {
+    clearMember('r');
+    document.getElementById('r-issues').style.display = 'none';
+    document.getElementById('q-fine-panel').style.display = 'none';
+    document.getElementById('q-return-msg').style.display = 'none';
+  }
+  document.getElementById(id).classList.remove('hidden');
+}
 
 function closeIssueModal() {
   document.getElementById('issue-modal').classList.add('hidden');

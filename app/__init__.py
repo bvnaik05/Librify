@@ -1,9 +1,12 @@
 import gzip
+import logging
 import threading
 import time
-from flask import Flask, request
+from flask import Flask, request, jsonify
+from werkzeug.middleware.proxy_fix import ProxyFix
 from app.config import Config
 from app.database import init_db
+from app.extensions import limiter
 
 # Response types worth gzipping — JSON APIs, HTML pages and the (large)
 # e-book payloads. Images/fonts are already compressed formats.
@@ -17,11 +20,55 @@ _AUTOMATION_INTERVAL_SECONDS = 60
 _automation_lock = threading.Lock()
 _last_automation_run = 0.0
 
+
+def _register_admin_cli(app):
+    """`flask create-admin` — bootstrap the first staff/admin account.
+
+    With real auth restored, a fresh database has no way in until one admin
+    exists. Run once after deploy, e.g.:
+        flask --app run create-admin --username admin --full-name "Head Librarian"
+    You'll be prompted for the password (hidden input).
+    """
+    import click
+
+    @app.cli.command('create-admin')
+    @click.option('--username', prompt=True)
+    @click.option('--full-name', prompt='Full name')
+    @click.option('--role', default='admin', type=click.Choice(['admin', 'staff']))
+    @click.password_option()
+    def create_admin(username, full_name, role, password):
+        from app.services import user_service
+        try:
+            user_service.create_user({
+                'username': username,
+                'password': password,
+                'full_name': full_name,
+                'role': role,
+            })
+        except ValueError as e:
+            raise SystemExit(f'Could not create user: {e}')
+        click.echo(f"Created {role} '{username}'.")
+
+
 def create_app():
     app = Flask(__name__)
     app.config.from_object(Config)
     app.url_map.strict_slashes = False
     init_db(app)
+
+    # Logging: emit to stdout at INFO so the platform/log collector captures it.
+    logging.basicConfig(
+        level=logging.INFO if not app.config['DEBUG'] else logging.DEBUG,
+        format='%(asctime)s %(levelname)s %(name)s: %(message)s',
+    )
+
+    # Behind a reverse proxy (nginx/Caddy/PaaS) in production, trust one hop of
+    # X-Forwarded-* so Flask sees the real client IP (rate limiting) and https
+    # scheme (secure-cookie + correct redirects).
+    if app.config['IS_PRODUCTION']:
+        app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1, x_port=1)
+
+    limiter.init_app(app)
 
     from app.routes.auth import auth_bp
     from app.routes.api import api_bp
@@ -34,6 +81,37 @@ def create_app():
     app.register_blueprint(users_bp)
     app.register_blueprint(pages_bp)
     app.register_blueprint(portal_bp)
+
+    _register_admin_cli(app)
+
+    @app.errorhandler(404)
+    def _not_found(e):
+        if request.path.startswith(('/api/', '/portal/api/')):
+            return jsonify({'error': 'Not found'}), 404
+        return 'Not found', 404
+
+    @app.errorhandler(500)
+    def _server_error(e):
+        # Log the real traceback server-side, but never leak internals to the
+        # client. (In debug mode Flask's interactive debugger runs instead.)
+        app.logger.exception('Unhandled server error')
+        if request.path.startswith(('/api/', '/portal/api/')):
+            return jsonify({'error': 'Internal server error'}), 500
+        return 'Something went wrong. Please try again.', 500
+
+    @app.after_request
+    def _security_headers(resp):
+        # Low-risk hardening headers applied to every response. (A strict CSP is
+        # intentionally omitted for now — the UI relies heavily on inline styles
+        # and handlers, so a CSP needs a dedicated pass to avoid breakage.)
+        resp.headers.setdefault('X-Content-Type-Options', 'nosniff')
+        resp.headers.setdefault('X-Frame-Options', 'SAMEORIGIN')
+        resp.headers.setdefault('Referrer-Policy', 'strict-origin-when-cross-origin')
+        if app.config['IS_PRODUCTION']:
+            resp.headers.setdefault(
+                'Strict-Transport-Security', 'max-age=31536000; includeSubDomains'
+            )
+        return resp
 
     def _run_automations_now():
         # Runs in its own app context (own DB connection via g) so it can

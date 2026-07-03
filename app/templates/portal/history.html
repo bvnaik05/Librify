@@ -8,7 +8,7 @@
 
   /* ── Summary strip ── */
   .summary-strip {
-    display: grid; grid-template-columns: repeat(4, 1fr);
+    display: grid; grid-template-columns: repeat(3, 1fr);
     gap: 1px; background: #e5e3de; border: 1px solid #e5e3de;
     border-radius: 6px; overflow: hidden; margin-bottom: 2rem;
   }
@@ -26,29 +26,7 @@
   }
   .tab-btn.active { border-bottom-color: #111; color: #111; }
 
-  /* ── eBook reading cards ── */
-  .ebook-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 1rem; }
-  .ebook-card {
-    background: #fff; border: 1px solid #e5e3de; border-radius: 8px;
-    padding: 1rem; display: flex; gap: 0.85rem; align-items: flex-start;
-  }
-  .ebook-cover {
-    width: 56px; height: 80px; border-radius: 4px; flex-shrink: 0;
-    background-size: cover; background-position: center top;
-    background-color: #2d4a3e;
-  }
-  .ebook-info { flex: 1; min-width: 0; }
-  .ebook-title  { font-weight: 500; color: #111; font-size: 0.9rem; line-height: 1.3; margin-bottom: 0.15rem; }
-  .ebook-author { font-size: 0.78rem; color: #aaa; margin-bottom: 0.6rem; }
-  .ebook-chapter { font-size: 0.75rem; color: #888; margin-bottom: 0.5rem;
-    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-
-  /* Progress bar */
-  .progress-wrap { background: #f0ede8; border-radius: 20px; height: 6px; margin-bottom: 0.45rem; overflow: hidden; }
-  .progress-fill { height: 100%; border-radius: 20px; background: #111; transition: width .4s; }
-  .progress-label { font-size: 0.72rem; color: #aaa; }
-
-  .ebook-actions { display: flex; gap: 0.4rem; margin-top: 0.6rem; }
+  /* Small pill button (shared by reservation + renewal actions) */
   .ebook-btn {
     padding: 0.3rem 0.7rem; border-radius: 4px; font-size: 0.78rem;
     font-family: 'EB Garamond', Georgia, serif; cursor: pointer;
@@ -83,11 +61,10 @@
 </style>
 
 <h1 class="history-title">My History</h1>
-<p class="history-sub">Reading progress, physical loans and fine records</p>
+<p class="history-sub">Physical loans and fine records</p>
 
 <!-- Summary -->
 <div class="summary-strip">
-  <div class="summary-cell"><div class="label">eBooks Reading</div><div class="value" id="s-ebooks">—</div></div>
   <div class="summary-cell"><div class="label">Physical Issued</div><div class="value" id="s-issued">—</div></div>
   <div class="summary-cell"><div class="label">Total Borrowed</div><div class="value" id="s-total">—</div></div>
   <div class="summary-cell"><div class="label">Fines Due</div><div class="value" id="s-fines">—</div></div>
@@ -95,19 +72,13 @@
 
 <!-- Tabs -->
 <div class="tabs">
-  <button class="tab-btn active" onclick="switchTab('ebooks',this)">eBooks Reading</button>
-  <button class="tab-btn" onclick="switchTab('physical',this)">Physical Books</button>
+  <button class="tab-btn active" onclick="switchTab('physical',this)">Physical Books</button>
   <button class="tab-btn" onclick="switchTab('reservations',this)">Reservations</button>
   <button class="tab-btn" onclick="switchTab('fines',this)">Fines</button>
 </div>
 
-<!-- eBooks tab -->
-<div id="tab-ebooks">
-  <div class="ebook-grid" id="ebook-grid"></div>
-</div>
-
 <!-- Physical tab -->
-<div id="tab-physical" style="display:none;">
+<div id="tab-physical">
   <!-- Currently issued (max 1) -->
   <div style="font-size:0.72rem;color:#aaa;text-transform:uppercase;letter-spacing:.06em;margin-bottom:0.75rem;">Currently Issued</div>
   <div id="current-issue" style="margin-bottom:1.5rem;"></div>
@@ -136,16 +107,12 @@ async function init() {
     papi('/api/my-fines'),
   ]);
 
-  const ebooks = getEbookProgress();
-
   // Summary
-  document.getElementById('s-ebooks').textContent = ebooks.length || '—';
   document.getElementById('s-issued').textContent = issues.length || '—';
   document.getElementById('s-total').textContent  = history.length || '—';
   const due = fines.filter(f => f.status === 'Unpaid').reduce((s,f) => s + f.amount, 0);
   document.getElementById('s-fines').textContent  = due > 0 ? '₹' + due.toFixed(0) : '—';
 
-  renderEbooks(ebooks);
   renderPhysical(issues, history);
   renderFines(fines);
   loadReservations();
@@ -189,80 +156,6 @@ async function cancelReservation(id) {
     showToast('Reservation cancelled');
     loadReservations();
   } catch (e) { showToast(e.message, 'error'); }
-}
-
-// ── eBooks ────────────────────────────────────────────────────────
-function getEbookProgress() {
-  const results = [];
-  for (let i = 0; i < localStorage.length; i++) {
-    const key = localStorage.key(i);
-    if (!key.startsWith('librify_bm_')) continue;
-    try {
-      const bm = JSON.parse(localStorage.getItem(key));
-      if (!bm || bm.page === undefined) continue;
-      const bookId = key.replace('librify_bm_', '');
-      const pct = bm.totalPages
-        ? Math.round((bm.page + 1) / bm.totalPages * 100)
-        : null;
-      results.push({ bookId, ...bm, pct });
-    } catch(e) {}
-  }
-  return results.sort((a,b) => (b.savedAt||0) - (a.savedAt||0));
-}
-
-function renderEbooks(ebooks) {
-  const grid = document.getElementById('ebook-grid');
-  if (!ebooks.length) {
-    grid.innerHTML = '<div class="empty-msg">No eBooks started yet. <a href="/portal/ebooks">Browse the collection →</a></div>';
-    return;
-  }
-  grid.innerHTML = ebooks.map(e => {
-    const pct  = e.pct ?? 0;
-    const done = pct >= 100;
-    const coverSrc = e.gutenbergId
-      ? `https://www.gutenberg.org/cache/epub/${e.gutenbergId}/pg${e.gutenbergId}.cover.medium.jpg`
-      : '';
-    const coverStyle = coverSrc
-      ? `background-image:url('${coverSrc}');`
-      : `background:linear-gradient(135deg,#2d4a3e,#3d6b5a);`;
-
-    const readerUrl = `/portal/reader/${e.bookId}` + (e.gutenbergId ? `?gid=${e.gutenbergId}` : '');
-    return `<div class="ebook-card">
-      <div class="ebook-cover" style="${coverStyle}" id="ecover-${e.bookId}"></div>
-      <div class="ebook-info">
-        <div class="ebook-title">${esc(e.bookTitle || 'Unknown title')}</div>
-        <div class="ebook-author">${esc(e.author || '')}</div>
-        ${e.title ? `<div class="ebook-chapter">📖 ${esc(e.title)}</div>` : ''}
-        <div class="progress-wrap">
-          <div class="progress-fill" style="width:${pct}%"></div>
-        </div>
-        <div class="progress-label">${done ? '✓ Completed' : `${pct}% · Page ${e.page+1}${e.totalPages ? ' of ' + e.totalPages : ''}`}</div>
-        <div class="ebook-actions">
-          <a class="ebook-btn primary" href="${readerUrl}">${done ? 'Read Again' : 'Continue'}</a>
-          <button class="ebook-btn" onclick="removeEbook('${e.bookId}')">Remove</button>
-        </div>
-      </div>
-    </div>`;
-  }).join('');
-
-  // Fix covers that are placeholders
-  ebooks.forEach(e => {
-    if (!e.gutenbergId) return;
-    const img = new Image();
-    img.onload = () => {
-      if (img.naturalWidth <= 10) {
-        const el = document.getElementById(`ecover-${e.bookId}`);
-        if (el) el.style.backgroundImage = 'none';
-      }
-    };
-    img.src = `https://www.gutenberg.org/cache/epub/${e.gutenbergId}/pg${e.gutenbergId}.cover.medium.jpg`;
-  });
-}
-
-function removeEbook(bookId) {
-  localStorage.removeItem(`librify_bm_${bookId}`);
-  renderEbooks(getEbookProgress());
-  document.getElementById('s-ebooks').textContent = getEbookProgress().length || '—';
 }
 
 // ── Physical books ────────────────────────────────────────────────
@@ -383,7 +276,7 @@ function renderFines(fines) {
 
 // ── Tabs ──────────────────────────────────────────────────────────
 function switchTab(name, btn) {
-  ['ebooks','physical','reservations','fines'].forEach(t => {
+  ['physical','reservations','fines'].forEach(t => {
     document.getElementById('tab-' + t).style.display = t === name ? '' : 'none';
   });
   document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));

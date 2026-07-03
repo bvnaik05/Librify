@@ -140,21 +140,67 @@
   .stat-cell .label { font-size: 0.68rem; color: #aaa; text-transform: uppercase; letter-spacing: .06em; margin-bottom: 0.3rem; }
   .stat-cell .value { font-size: 1.7rem; color: #111; line-height: 1; }
 
-  /* ── Read badge on shelf cover ── */
-  .read-badge {
-    position: absolute; bottom: 4px; left: 4px;
-    font-size: 0.6rem; background: rgba(0,0,0,.55); color: #fff;
-    padding: 1px 5px; border-radius: 3px; backdrop-filter: blur(2px);
+  /* ── Recommendation nudge ── */
+  .rec-nudge {
+    display: none; align-items: center; gap: 1.1rem;
+    background: linear-gradient(135deg, #14231d, #223c33);
+    border-radius: 12px; padding: 1.1rem 1.25rem; margin-bottom: 2rem;
+    color: #fff; position: relative; overflow: hidden;
+    box-shadow: 0 10px 30px rgba(20,35,29,.22);
+    animation: pageIn 0.5s var(--ease) both;
   }
-  .gut-badge {
-    position: absolute; top: 4px; right: 4px;
-    font-size: 0.58rem; background: rgba(17,17,17,.7); color: #fff;
-    padding: 1px 4px; border-radius: 3px;
+  .rec-nudge.show { display: flex; }
+  .rec-cover {
+    flex: none; width: 62px; height: 88px; border-radius: 4px;
+    background: linear-gradient(135deg, #3d6b5a, #5a927c);
+    box-shadow: 2px 3px 10px rgba(0,0,0,.3);
+  }
+  .rec-body { flex: 1; min-width: 0; }
+  .rec-badge {
+    display: inline-block; font-size: 0.62rem; text-transform: uppercase;
+    letter-spacing: .08em; font-weight: 600; color: #cfe6db;
+    background: rgba(255,255,255,.12); padding: 0.2rem 0.55rem;
+    border-radius: 20px; margin-bottom: 0.5rem;
+  }
+  .rec-title {
+    font-size: 1.05rem; font-weight: 700; line-height: 1.2;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .rec-author { font-size: 0.8rem; color: #b7cec4; margin-top: 0.15rem; }
+  .rec-reason { font-size: 0.78rem; color: #9fc0b4; margin-top: 0.4rem; }
+  .rec-cta {
+    flex: none; padding: 0.55rem 1.1rem; background: #fff; color: #14231d;
+    border: none; border-radius: 999px; font-size: 0.82rem; font-weight: 600;
+    cursor: pointer; text-decoration: none; white-space: nowrap;
+  }
+  .rec-cta:hover { transform: translateY(-1px); box-shadow: 0 8px 18px rgba(0,0,0,.25); }
+  .rec-dismiss {
+    position: absolute; top: 8px; right: 10px; width: 20px; height: 20px;
+    border: none; background: transparent; color: rgba(255,255,255,.5);
+    cursor: pointer; font-size: 13px; line-height: 20px; padding: 0;
+  }
+  .rec-dismiss:hover { color: #fff; }
+  @media (max-width: 560px) {
+    .rec-nudge { flex-wrap: wrap; }
+    .rec-cta { width: 100%; text-align: center; }
   }
 </style>
 
 <h1 class="home-greeting" id="greeting">Welcome back</h1>
 <p class="home-sub" id="membership-status">—</p>
+
+<!-- ── Recommendation nudge (picked 80/20 exploit/explore) ── -->
+<div class="rec-nudge" id="rec-nudge">
+  <button class="rec-dismiss" onclick="dismissRec()" title="Not now">✕</button>
+  <div class="rec-cover" id="rec-cover"></div>
+  <div class="rec-body">
+    <span class="rec-badge" id="rec-badge">Recommended for you</span>
+    <div class="rec-title" id="rec-title">—</div>
+    <div class="rec-author" id="rec-author">—</div>
+    <div class="rec-reason" id="rec-reason"></div>
+  </div>
+  <a class="rec-cta" id="rec-cta" href="/portal/catalogue">Find it →</a>
+</div>
 
 <!-- Quick stats -->
 <div class="stats-strip">
@@ -195,18 +241,18 @@
 {% block scripts %}
 <script>
 // ── State ────────────────────────────────────────────────────────────
-let _cats = [];      // [{name, books:[{id, title, author, gutenberg_id, available_copies}]}]
+let _cats = [];      // [{name, books:[{id, title, author, available_copies}]}]
 let _catIdx = 0;
-let _wishlist = [];  // [{id, title, author, gutenberg_id}]
+let _wishlist = [];  // [{id, title, author}]
 const WISH_KEY = 'librify_wishlist_v1';
 
 // ── Boot ─────────────────────────────────────────────────────────────
 async function loadHome() {
-  const [profile, issues, fines, gutRes] = await Promise.all([
+  const [profile, issues, fines, catalogue] = await Promise.all([
     papi('/api/profile'),
     papi('/api/my-issues'),
     papi('/api/my-fines'),
-    fetch('/portal/api/gutenberg-all').then(r => r.json()).catch(() => [])
+    papi('/api/catalogue').catch(() => [])
   ]);
 
   // Greeting
@@ -229,9 +275,34 @@ async function loadHome() {
   document.getElementById('s-fines').textContent = totalDue > 0 ? '₹' + totalDue.toFixed(0) : '—';
   document.getElementById('s-fines-sub').textContent = accruing > 0 ? '(accruing on overdue loan)' : '';
 
-  // Build category groups (all books, not just Gutenberg)
-  buildCategories(gutRes);
+  // Build category groups from the whole catalogue
+  buildCategories(catalogue);
   loadWishlist();
+  loadRecommendation();
+}
+
+// ── Recommendation nudge ──────────────────────────────────────────────
+// One book, chosen server-side 80% from the member's taste / 20% fresh.
+// Dismissed picks are remembered for the session so the nudge doesn't nag.
+const REC_DISMISS_KEY = 'librify_rec_dismissed_v1';
+async function loadRecommendation() {
+  let rec;
+  try { rec = await papi('/api/recommendation'); } catch (e) { return; }
+  if (!rec) return;
+  if (sessionStorage.getItem(REC_DISMISS_KEY) === String(rec.id)) return;
+
+  document.getElementById('rec-title').textContent  = rec.title;
+  document.getElementById('rec-author').textContent = 'by ' + rec.author;
+  document.getElementById('rec-reason').textContent = rec.reason || '';
+  document.getElementById('rec-badge').textContent =
+    rec.mode === 'explore' ? 'Something new' : 'Because you liked';
+  document.getElementById('rec-nudge').dataset.recId = rec.id;
+  document.getElementById('rec-nudge').classList.add('show');
+}
+function dismissRec() {
+  const nudge = document.getElementById('rec-nudge');
+  if (nudge.dataset.recId) sessionStorage.setItem(REC_DISMISS_KEY, nudge.dataset.recId);
+  nudge.classList.remove('show');
 }
 
 function buildCategories(books) {
@@ -287,48 +358,22 @@ function renderShelf(idx) {
 
   const rail = document.getElementById('shelf-rail');
   const show = cat.books.slice(0, 3);
-  const bookmarks = getAllBookmarks();
 
   rail.innerHTML = show.map(b => {
-    const gid  = b.gutenberg_id;
-    const coverSrc = gid ? `https://www.gutenberg.org/cache/epub/${gid}/pg${gid}.cover.medium.jpg` : '';
-    const coverStyle = coverSrc ? `background-image:url('${coverSrc}')` : '';
-    const bm = bookmarks[b.id];
-    const pct = bm && bm.totalPages ? Math.round((bm.page+1)/bm.totalPages*100) : null;
-    const readerHref = gid ? `/portal/reader/${b.id}?gid=${gid}` : `/portal/catalogue`;
     return `<div class="shelf-book" draggable="true"
         data-id="${b.id}" data-title="${escAttr(b.title)}"
-        data-author="${escAttr(b.author)}" data-gid="${gid||''}"
+        data-author="${escAttr(b.author)}"
         ondragstart="bookDragStart(event)" ondragend="bookDragEnd(event)">
-      <div class="shelf-book-cover" id="sc-${b.id}" style="${coverStyle}">
-        ${gid ? `<span class="gut-badge">Free</span>` : ''}
-        ${pct !== null ? `<span class="read-badge">${pct >= 100 ? '✓' : pct + '%'}</span>` : ''}
-      </div>
+      <div class="shelf-book-cover" id="sc-${b.id}"></div>
       <div class="shelf-book-title">${esc(b.title)}</div>
     </div>`;
   }).join('');
 
-  // Fix placeholder covers
-  show.forEach(b => {
-    if (!b.gutenberg_id) return;
-    const img = new Image();
-    img.onload = () => {
-      if (img.naturalWidth <= 10) {
-        const el = document.getElementById(`sc-${b.id}`);
-        if (el) el.style.backgroundImage = 'none';
-      }
-    };
-    img.src = `https://www.gutenberg.org/cache/epub/${b.gutenberg_id}/pg${b.gutenberg_id}.cover.medium.jpg`;
-  });
-
-  // Click to open book (if not starting a drag)
+  // Click to browse this category in the catalogue (if not starting a drag)
   rail.querySelectorAll('.shelf-book').forEach(el => {
     el.addEventListener('click', e => {
       if (el._wasDragged) return;
-      const gid = el.dataset.gid;
-      const id  = el.dataset.id;
-      if (gid) window.location.href = `/portal/reader/${id}?gid=${gid}`;
-      else window.location.href = `/portal/ebooks`;
+      window.location.href = '/portal/catalogue';
     });
   });
 }
@@ -341,7 +386,6 @@ function bookDragStart(e) {
     id:     e.currentTarget.dataset.id,
     title:  e.currentTarget.dataset.title,
     author: e.currentTarget.dataset.author,
-    gid:    e.currentTarget.dataset.gid,
   };
   e.currentTarget.classList.add('dragging');
   e.dataTransfer.effectAllowed = 'copy';
@@ -401,52 +445,24 @@ function renderWishlist() {
   empty.style.display = 'none';
 
   _wishlist.forEach(w => {
-    const gid = w.gid;
-    const coverSrc = gid ? `https://www.gutenberg.org/cache/epub/${gid}/pg${gid}.cover.medium.jpg` : '';
     const div = document.createElement('div');
     div.className = 'wish-book';
     div.innerHTML = `
-      <div class="wish-book-cover" id="wc-${w.id}" ${coverSrc ? `style="background-image:url('${coverSrc}')"` : ''}>
+      <div class="wish-book-cover" id="wc-${w.id}">
         <button class="wish-remove" onclick="removeWish('${w.id}')" title="Remove">✕</button>
       </div>
       <div class="wish-book-title">${esc(w.title)}</div>`;
 
-    // Click to open
+    // Click to browse the catalogue
     div.querySelector('.wish-book-cover').addEventListener('click', (e) => {
       if (e.target.classList.contains('wish-remove')) return;
-      if (gid) window.location.href = `/portal/reader/${w.id}?gid=${gid}`;
-      else     window.location.href = `/portal/ebooks`;
+      window.location.href = '/portal/catalogue';
     });
     shelf.appendChild(div);
-
-    // Placeholder check
-    if (gid) {
-      const img = new Image();
-      img.onload = () => {
-        if (img.naturalWidth <= 10) {
-          const el = document.getElementById(`wc-${w.id}`);
-          if (el) el.style.backgroundImage = 'none';
-        }
-      };
-      img.src = coverSrc;
-    }
   });
 }
 
 // ── Helpers ───────────────────────────────────────────────────────────
-function getAllBookmarks() {
-  const out = {};
-  for (let i = 0; i < localStorage.length; i++) {
-    const k = localStorage.key(i);
-    if (!k.startsWith('librify_bm_')) continue;
-    try {
-      const bm = JSON.parse(localStorage.getItem(k));
-      const id = k.replace('librify_bm_', '');
-      out[id] = bm;
-    } catch(e) {}
-  }
-  return out;
-}
 function esc(s) { return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
 function escAttr(s) { return String(s||'').replace(/"/g,'&quot;'); }
 

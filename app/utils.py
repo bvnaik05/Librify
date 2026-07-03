@@ -1,14 +1,32 @@
-from flask import jsonify
+from functools import wraps
+
+from flask import jsonify, session
 
 
 def api_login_required(f):
-    # Auth bypassed — dummy landing page active
-    return f
+    """Reject unauthenticated calls to staff API endpoints with a 401.
+
+    The admin UI reads that 401 (via /api/session) and redirects to the staff
+    login page, so an expired/absent session never leaks data.
+    """
+    @wraps(f)
+    def wrapper(*args, **kwargs):
+        if 'user_id' not in session:
+            return jsonify({'error': 'Authentication required'}), 401
+        return f(*args, **kwargs)
+    return wrapper
 
 
 def admin_required(f):
-    # Auth bypassed — dummy landing page active
-    return f
+    """Require an authenticated user with the 'admin' role (403 otherwise)."""
+    @wraps(f)
+    def wrapper(*args, **kwargs):
+        if 'user_id' not in session:
+            return jsonify({'error': 'Authentication required'}), 401
+        if session.get('role') != 'admin':
+            return jsonify({'error': 'Administrator access required'}), 403
+        return f(*args, **kwargs)
+    return wrapper
 
 
 def require_fields(data, *fields):

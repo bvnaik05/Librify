@@ -58,7 +58,7 @@
   <div class="stat-cell"><div class="label">On-time Returns</div><div class="value" id="v-punctual">—</div><div class="sub" id="v-punctual-sub">—</div></div>
   <div class="stat-cell"><div class="label">Unpaid Fines</div><div class="value" id="v-fines">—</div><div class="sub" id="v-fines-sub">—</div></div>
   <div class="stat-cell"><div class="label">Reservations</div><div class="value" id="v-res">—</div><div class="sub">active holds</div></div>
-  <div class="stat-cell"><div class="label">E-books Rented</div><div class="value" id="v-rentals">—</div><div class="sub" id="v-rentals-sub">—</div></div>
+  <div class="stat-cell"><div class="label">Renewals</div><div class="value" id="v-renewals">—</div><div class="sub">used all time</div></div>
 </div>
 
 <div class="insight" id="insight">Reading a summary of your activity…</div>
@@ -68,9 +68,6 @@
 
 <h2 class="sec-title">My reservations</h2>
 <div class="list-card" id="res-card"><div class="list-empty">Loading…</div></div>
-
-<h2 class="sec-title">Digital rentals</h2>
-<div class="list-card" id="rentals-card"><div class="list-empty">Loading…</div></div>
 {% endblock %}
 
 {% block scripts %}
@@ -82,11 +79,10 @@ const STATUS_TINT = {
 };
 
 async function loadProfile() {
-  const [summary, issues, reservations, rentals] = await Promise.all([
+  const [summary, issues, reservations] = await Promise.all([
     papi('/api/profile-summary'),
     papi('/api/my-issues').catch(() => []),
     papi('/api/my-reservations').catch(() => []),
-    papi('/api/my-digital-rentals').catch(() => []),
   ]);
 
   const m = summary.member;
@@ -128,9 +124,7 @@ async function loadProfile() {
     : '₹' + summary.fines_paid.toFixed(0) + ' paid to date';
 
   document.getElementById('v-res').textContent = summary.reservations_active;
-  document.getElementById('v-rentals').textContent = summary.rentals_total;
-  document.getElementById('v-rentals-sub').textContent =
-    summary.rentals_active > 0 ? summary.rentals_active + ' active' : 'none active';
+  document.getElementById('v-renewals').textContent = summary.total_renewals || 0;
 
   // ── Insight line ──
   const bits = [];
@@ -143,7 +137,6 @@ async function loadProfile() {
 
   renderLoans(issues);
   renderReservations(reservations);
-  renderRentals(rentals);
 }
 
 function renderLoans(issues) {
@@ -189,22 +182,6 @@ function renderReservations(rows) {
       </div>
     </div>`;
   }).join('');
-}
-
-function renderRentals(rows) {
-  const card = document.getElementById('rentals-card');
-  if (!rows.length) { card.innerHTML = '<div class="list-empty">No digital rentals yet. Browse Read Online to rent an e-book.</div>'; return; }
-  card.innerHTML = rows.map(r => `
-    <div class="list-row">
-      <div style="min-width:0;">
-        <div style="color:#111;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(r.title)}</div>
-        <div style="font-size:0.78rem;color:#aaa;">${esc(r.author || '')}</div>
-      </div>
-      <div style="text-align:right;flex-shrink:0;">
-        <div style="font-size:0.85rem;color:${r.is_active ? '#166534' : '#bbb'};">${r.is_active ? 'Active' : 'Expired'}</div>
-        <div style="font-size:0.72rem;color:#bbb;">until ${fmtDate(r.rental_end)}</div>
-      </div>
-    </div>`).join('');
 }
 
 async function cancelRes(id) {

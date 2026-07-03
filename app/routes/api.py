@@ -150,6 +150,7 @@ def _uid():
 # ── Public ──────────────────────────────────────────────────────
 
 @api_bp.route('/books')
+@api_login_required
 def get_books():
     category_id = request.args.get('category_id')
     db = get_db()
@@ -169,6 +170,7 @@ def get_books():
 
 
 @api_bp.route('/books/isbn-lookup')
+@api_login_required
 def isbn_lookup():
     isbn = request.args.get('isbn', '').strip().replace('-', '').replace(' ', '')
     if not isbn:
@@ -481,6 +483,7 @@ def find_or_create_publisher():
 
 
 @api_bp.route('/books/search')
+@api_login_required
 def search_books():
     query = request.args.get('q', '').strip()
     if not query:
@@ -490,12 +493,14 @@ def search_books():
 
 
 @api_bp.route('/books/<int:book_id>/copies')
+@api_login_required
 def get_copies(book_id):
     copies = book_repository.get_copies_for_book(book_id)
     return jsonify([dict(c) for c in copies])
 
 
 @api_bp.route('/categories')
+@api_login_required
 def get_categories():
     db = get_db()
     categories = db.execute('SELECT * FROM categories ORDER BY name').fetchall()
@@ -504,13 +509,16 @@ def get_categories():
 
 @api_bp.route('/session')
 def get_session():
-    # Auth bypassed — always report a dummy admin session
+    # Reflects the real staff session. Kept public (no decorator) so the admin
+    # UI can ask "am I logged in?" and redirect to /login when the answer is no.
+    if 'user_id' not in session:
+        return jsonify({'logged_in': False})
     return jsonify({
         'logged_in': True,
-        'user_id': 0,
-        'username': 'admin',
-        'role': 'admin',
-        'full_name': 'Admin'
+        'user_id': session['user_id'],
+        'username': session.get('username'),
+        'role': session.get('role'),
+        'full_name': session.get('full_name'),
     })
 
 
