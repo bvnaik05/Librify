@@ -64,12 +64,24 @@ def _ensure_not_suspended(member):
         raise AuthError('Your account is suspended. Contact the library.', 403)
 
 
+def _ensure_approved(member):
+    """Self-service signups must be approved by a librarian before they can sign
+    in — this is the gate that keeps bogus accounts out."""
+    status = member['approval_status'] if 'approval_status' in member.keys() else 'Approved'
+    if status == 'Pending':
+        raise AuthError("Your account is awaiting librarian approval. "
+                        "You'll be able to sign in once it's approved.", 403)
+    if status == 'Rejected':
+        raise AuthError('Your join request was declined. Please contact the library.', 403)
+
+
 def _record_login(db, member_id):
     db.execute("UPDATE members SET last_login = datetime('now') WHERE id = ?", (member_id,))
     db.commit()
 
 
-def signup(full_name, email, password):
+def signup(full_name, email, password, join_code):
+    from app.services import library_service
     full_name = (full_name or '').strip()
     email = (email or '').strip().lower()
     password = password or ''
@@ -80,6 +92,10 @@ def signup(full_name, email, password):
         raise AuthError('Please enter a valid email address')
     if len(password) < 8:
         raise AuthError('Password must be at least 8 characters')
+    if not library_service.is_configured():
+        raise AuthError('This library is not set up yet. Please check back soon.', 400)
+    if not library_service.validate_join_code(join_code):
+        raise AuthError('That library code is not valid. Ask your librarian for the code.', 403)
 
     db = get_db()
     existing = db.execute('SELECT id, password_hash FROM members WHERE lower(email) = ?', (email,)).fetchone()
@@ -89,21 +105,25 @@ def signup(full_name, email, password):
     first, last = _split_name(full_name)
     code = _new_member_code(db)
     today = date.today()
+    # Registered but Pending — the member cannot sign in until a librarian
+    # approves them from the dashboard queue.
     cur = db.execute(
         '''INSERT INTO members (member_code, first_name, last_name, email,
                                 membership_start, membership_expiry, status,
-                                password_hash, created_at)
-           VALUES (?, ?, ?, ?, ?, ?, 'Active', ?, datetime('now'))''',
+                                password_hash, approval_status, created_at)
+           VALUES (?, ?, ?, ?, ?, ?, 'Active', ?, 'Pending', datetime('now'))''',
         (code, first, last, email, today.isoformat(),
          (today + timedelta(days=_MEMBERSHIP_DAYS)).isoformat(),
          generate_password_hash(password))
     )
     member_id = cur.lastrowid
-    user_repository.log_action(None, 'MEMBER_SIGNUP', 'member', member_id, f'{email} via password')
+    user_repository.log_action(None, 'MEMBER_SIGNUP', 'member', member_id, f'{email} via password (pending)')
     db.commit()
 
     member = db.execute('SELECT * FROM members WHERE id = ?', (member_id,)).fetchone()
-    return _public(member)
+    result = _public(member)
+    result['pending'] = True
+    return result
 
 
 def login(email, password):
@@ -112,6 +132,7 @@ def login(email, password):
     member = db.execute('SELECT * FROM members WHERE lower(email) = ?', (email,)).fetchone()
     if not member or not member['password_hash'] or not check_password_hash(member['password_hash'], password or ''):
         raise AuthError('Invalid email or password', 401)
+    _ensure_approved(member)
     _ensure_not_suspended(member)
     _record_login(db, member['id'])
     return _public(member)
@@ -130,6 +151,7 @@ def login_with_member_code(member_code, phone):
     ).fetchone()
     if not member:
         raise AuthError('Invalid member code or phone number', 401)
+    _ensure_approved(member)
     _ensure_not_suspended(member)
     _record_login(db, member['id'])
     return _public(member)
@@ -162,7 +184,8 @@ def _verify_google_token(credential):
     return claims
 
 
-def login_with_google(credential):
+def login_with_google(credential, join_code=None):
+    from app.services import library_service
     if not credential:
         raise AuthError('Missing Google credential')
     claims = _verify_google_token(credential)
@@ -184,6 +207,12 @@ def login_with_google(credential):
             )
 
     if not member:
+        # Brand-new member joining via Google — same gate as a form signup: a
+        # valid library code, then Pending until a librarian approves.
+        if not library_service.is_configured():
+            raise AuthError('This library is not set up yet. Please check back soon.', 400)
+        if not library_service.validate_join_code(join_code):
+            raise AuthError('To join with Google, enter your library code first.', 403)
         first = claims.get('given_name') or (claims.get('name') or email or 'Member').split()[0]
         last = claims.get('family_name') or ''
         code = _new_member_code(db)
@@ -191,14 +220,19 @@ def login_with_google(credential):
         cur = db.execute(
             '''INSERT INTO members (member_code, first_name, last_name, email,
                                     membership_start, membership_expiry, status,
-                                    google_sub, avatar_url, created_at)
-               VALUES (?, ?, ?, ?, ?, ?, 'Active', ?, ?, datetime('now'))''',
+                                    google_sub, avatar_url, approval_status, created_at)
+               VALUES (?, ?, ?, ?, ?, ?, 'Active', ?, ?, 'Pending', datetime('now'))''',
             (code, first, last, email or None, today.isoformat(),
              (today + timedelta(days=_MEMBERSHIP_DAYS)).isoformat(), sub, picture)
         )
-        user_repository.log_action(None, 'MEMBER_SIGNUP', 'member', cur.lastrowid, f'{email} via Google')
+        user_repository.log_action(None, 'MEMBER_SIGNUP', 'member', cur.lastrowid, f'{email} via Google (pending)')
+        db.commit()
         member = db.execute('SELECT * FROM members WHERE id = ?', (cur.lastrowid,)).fetchone()
+        result = _public(member)
+        result['pending'] = True
+        return result
 
+    _ensure_approved(member)
     _ensure_not_suspended(member)
     _record_login(db, member['id'])
     return _public(member)

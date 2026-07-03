@@ -1,3 +1,17 @@
+-- THIS library's identity (single-row). Its presence marks the app as
+-- "configured"; join_code is what members register with. Created by the
+-- first-run setup wizard.
+CREATE TABLE library (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL,
+    join_code TEXT NOT NULL UNIQUE,
+    address TEXT,
+    city TEXT,
+    contact_email TEXT,
+    contact_phone TEXT,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+);
+
 -- Stores publisher information once, referenced by many books
 CREATE TABLE publishers (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -48,6 +62,7 @@ CREATE TABLE members (
     password_hash TEXT,            -- set for email/password signups (NULL for Google-only)
     google_sub TEXT,               -- Google account id ("sub" claim) for OAuth logins
     avatar_url TEXT,               -- profile picture from Google
+    approval_status TEXT NOT NULL DEFAULT 'Approved', -- Pending / Approved / Rejected (self-signups start Pending)
     created_at DATETIME,
     last_login DATETIME
 );

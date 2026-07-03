@@ -626,6 +626,40 @@ def get_members():
     return jsonify([dict(m) for m in members])
 
 
+@api_bp.route('/members/pending')
+@api_login_required
+def get_pending_members():
+    """The approval queue — self-service signups waiting to be let in."""
+    rows = member_repository.get_pending_members()
+    return jsonify([dict(r) for r in rows])
+
+
+@api_bp.route('/members/<int:member_id>/approve', methods=['POST'])
+@api_login_required
+def approve_member(member_id):
+    m = member_repository.get_member_by_id(member_id)
+    if not m:
+        return jsonify({'error': 'Member not found'}), 404
+    if not member_repository.set_approval_status(member_id, 'Approved'):
+        return jsonify({'error': 'Member is not pending approval'}), 400
+    user_repository.log_action(_uid(), 'APPROVE_MEMBER', 'member', member_id,
+                               f"Approved {m['first_name']} {m['last_name']}")
+    return jsonify({'message': 'Member approved'})
+
+
+@api_bp.route('/members/<int:member_id>/reject', methods=['POST'])
+@api_login_required
+def reject_member(member_id):
+    m = member_repository.get_member_by_id(member_id)
+    if not m:
+        return jsonify({'error': 'Member not found'}), 404
+    if not member_repository.set_approval_status(member_id, 'Rejected'):
+        return jsonify({'error': 'Member is not pending approval'}), 400
+    user_repository.log_action(_uid(), 'REJECT_MEMBER', 'member', member_id,
+                               f"Rejected {m['first_name']} {m['last_name']}")
+    return jsonify({'message': 'Member request declined'})
+
+
 @api_bp.route('/members', methods=['POST'])
 @api_login_required
 def add_member():

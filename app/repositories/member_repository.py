@@ -1,6 +1,34 @@
 from app.database import get_db
 
 
+def get_pending_members():
+    """Self-service signups awaiting librarian approval, newest first."""
+    db = get_db()
+    return db.execute('''
+        SELECT id, member_code, first_name, last_name, email, phone, created_at
+        FROM members WHERE approval_status = 'Pending'
+        ORDER BY created_at DESC, id DESC
+    ''').fetchall()
+
+
+def count_pending_members():
+    db = get_db()
+    return db.execute(
+        "SELECT COUNT(*) AS c FROM members WHERE approval_status = 'Pending'"
+    ).fetchone()['c']
+
+
+def set_approval_status(member_id, status):
+    """Set a member's approval_status; returns True if a Pending row changed."""
+    db = get_db()
+    changed = db.execute(
+        "UPDATE members SET approval_status = ? WHERE id = ? AND approval_status = 'Pending'",
+        (status, member_id)
+    ).rowcount
+    db.commit()
+    return changed > 0
+
+
 def sync_expired_statuses():
     """Reconcile membership status with the expiry date.
 

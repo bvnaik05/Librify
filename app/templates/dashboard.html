@@ -20,7 +20,28 @@
   </div>
 </div>
 
+<!-- ── Pending member approvals (notification) ─────────────────── -->
+<div id="approvals" style="display:none;border:1px solid #e5d9b0;background:#fdfaf0;border-radius:6px;margin-bottom:2rem;overflow:hidden;">
+  <div style="display:flex;align-items:center;justify-content:space-between;padding:0.85rem 1.1rem;border-bottom:1px solid #efe6c8;">
+    <div style="display:flex;align-items:center;gap:0.55rem;">
+      <span style="font-size:1.1rem;">🔔</span>
+      <b style="color:#7a5c00;font-size:0.95rem;">Members awaiting approval</b>
+      <span id="approvals-count" style="background:#e0b84a;color:#fff;font-size:0.72rem;font-weight:700;padding:0.1rem 0.5rem;border-radius:999px;">0</span>
+    </div>
+    <span style="font-size:0.75rem;color:#a08a4a;">Approve to let them sign in</span>
+  </div>
+  <div id="approvals-list"></div>
+</div>
+
 <style>
+  .appr-row { display:flex; align-items:center; gap:0.75rem; padding:0.7rem 1.1rem; border-bottom:1px solid #f0ead6; font-size:0.9rem; }
+  .appr-row:last-child { border-bottom:none; }
+  .appr-info { flex:1; min-width:0; }
+  .appr-info b { color:#222; font-weight:600; }
+  .appr-info span { color:#999; font-size:0.8rem; }
+  .appr-btn { padding:0.35rem 0.9rem; border-radius:999px; font-size:0.8rem; font-weight:600; cursor:pointer; border:1px solid transparent; }
+  .appr-approve { background:#14231d; color:#fff; }
+  .appr-reject { background:#fff; color:#8a8a8a; border-color:#e0ddd5; }
   .stat-card { background:#fff; padding:1.15rem 1.4rem; cursor:pointer; transition:background 0.12s; text-align:left; border:none; font-family:inherit; }
   .stat-card:hover { background:#faf9f7; }
   .stat-card .s-label { font-size:0.7rem; color:#888; letter-spacing:0.06em; text-transform:uppercase; margin-bottom:0.4rem; display:flex; align-items:center; justify-content:space-between; }
@@ -471,6 +492,34 @@ async function confirmReturn(fineCollected=false) {
 
 function clearReturnFine() { document.getElementById('q-fine-panel').style.display='none'; }
 
-loadStats(); loadOverdue(); loadMembers();
+// ── Pending member approvals ──────────────────────────────────────
+async function loadPending() {
+  let pending;
+  try { pending = await api('/members/pending'); } catch (e) { return; }
+  const box = document.getElementById('approvals');
+  const list = document.getElementById('approvals-list');
+  document.getElementById('approvals-count').textContent = pending.length;
+  if (!pending.length) { box.style.display = 'none'; return; }
+  box.style.display = '';
+  const esc = s => String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+  list.innerHTML = pending.map(m => `
+    <div class="appr-row" id="appr-${m.id}">
+      <div class="appr-info">
+        <b>${esc(m.first_name)} ${esc(m.last_name)}</b>
+        <span>· ${esc(m.email || m.member_code)}</span>
+      </div>
+      <button class="appr-btn appr-approve" onclick="decideMember(${m.id},'approve')">Approve</button>
+      <button class="appr-btn appr-reject" onclick="decideMember(${m.id},'reject')">Reject</button>
+    </div>`).join('');
+}
+
+async function decideMember(id, action) {
+  const res = await fetch(`/api/members/${id}/${action}`, { method: 'POST', headers: { 'Content-Type': 'application/json' } });
+  if (!res.ok) { const d = await res.json().catch(()=>({})); alert(d.error || 'Action failed'); return; }
+  loadPending();
+  loadStats();
+}
+
+loadStats(); loadOverdue(); loadMembers(); loadPending();
 </script>
 {% endblock %}

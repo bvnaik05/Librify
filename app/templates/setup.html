@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Set up your library · Librify</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
+  <style>
+    :root { --ink:#0a0a0a; --ink-soft:#6b6b6b; --muted:#a3a3a3; --line:#ececec; --accent:#22c55e; --ease:cubic-bezier(0.16,1,0.3,1); }
+    html { zoom: 0.95; filter: saturate(0.92); }
+    *, *::before, *::after { box-sizing:border-box; margin:0; padding:0; font-family:'Inter',system-ui,-apple-system,sans-serif; }
+    body { background:#fff; color:var(--ink); min-height:100vh; display:flex; align-items:center; justify-content:center; padding:1.5rem;
+      background-image:radial-gradient(46rem 26rem at 50% -8rem, rgba(34,197,94,0.07), transparent 60%); }
+    .shell { width:100%; max-width:560px; }
+    .brand { display:flex; align-items:center; justify-content:center; gap:0.55rem; margin-bottom:1.3rem; font-size:1.4rem; font-weight:800; letter-spacing:-0.03em; opacity:0; animation:fadeUp .7s var(--ease) forwards; }
+    .brand .mark { width:30px; height:30px; border-radius:9px; background:var(--ink); color:#fff; display:flex; align-items:center; justify-content:center; font-size:1rem; font-weight:800; }
+    .box { background:#fff; border:1px solid var(--line); border-radius:18px; padding:2rem 2rem 1.7rem; box-shadow:0 24px 60px rgba(16,16,16,0.06);
+      opacity:0; animation:fadeUp .7s var(--ease) .08s forwards; }
+    @keyframes fadeUp { from { opacity:0; transform:translateY(16px);} to { opacity:1; transform:none;} }
+    h1 { font-size:1.55rem; font-weight:800; letter-spacing:-0.03em; margin-bottom:0.2rem; }
+    .sub { font-size:0.92rem; color:var(--muted); margin-bottom:1.6rem; }
+    .section-label { font-size:0.72rem; text-transform:uppercase; letter-spacing:0.08em; color:var(--accent); font-weight:700; margin:1.2rem 0 0.8rem; }
+    .grid2 { display:grid; grid-template-columns:1fr 1fr; gap:0 0.9rem; }
+    label { display:block; font-size:0.8rem; color:var(--muted); margin-bottom:0.3rem; letter-spacing:0.02em; }
+    input { width:100%; padding:0.6rem 0.85rem; border:1px solid var(--line); border-radius:10px; font-size:0.98rem; color:var(--ink); background:#fbfaf8; outline:none; transition:border-color .2s, box-shadow .2s, background .2s; margin-bottom:0.9rem; }
+    input:focus { border-color:var(--ink); background:#fff; box-shadow:0 0 0 3px rgba(10,10,10,0.06); }
+    .error { background:#fdf2f2; color:#7f1d1d; border:1px solid #f3d3d3; border-radius:10px; padding:0.55rem 0.8rem; font-size:0.9rem; margin-bottom:1rem; display:none; }
+    .error.show { display:block; animation:shake .4s var(--ease); }
+    @keyframes shake { 0%,100%{transform:translateX(0);} 25%{transform:translateX(-5px);} 75%{transform:translateX(5px);} }
+    button[type=submit] { width:100%; margin-top:0.5rem; padding:0.75rem; background:var(--ink); color:#fff; border:none; border-radius:999px; font-size:1rem; font-weight:600; cursor:pointer; transition:transform .25s var(--ease), box-shadow .25s var(--ease), opacity .2s; }
+    button[type=submit]:hover { transform:translateY(-2px); box-shadow:0 10px 22px rgba(10,10,10,0.18); }
+    button[type=submit]:disabled { opacity:0.55; cursor:wait; transform:none; box-shadow:none; }
+    .foot { text-align:center; margin-top:1.2rem; font-size:0.86rem; color:var(--muted); }
+    .foot a { color:var(--ink-soft); text-decoration:none; border-bottom:1px solid var(--line); }
+
+    /* Success / code reveal */
+    .done { text-align:center; padding:0.5rem 0 0.5rem; }
+    .done h1 { margin-bottom:0.4rem; }
+    .code-card { margin:1.4rem 0; padding:1.4rem; border:1px dashed var(--accent); border-radius:14px; background:#f4fbf6; }
+    .code-lbl { font-size:0.72rem; text-transform:uppercase; letter-spacing:0.1em; color:#3a7a52; margin-bottom:0.4rem; }
+    .code-val { font-size:2.4rem; font-weight:800; letter-spacing:0.35em; color:#14231d; padding-left:0.35em; }
+    .code-hint { font-size:0.82rem; color:var(--ink-soft); margin-top:0.8rem; }
+    .copy-btn { margin-top:0.9rem; padding:0.4rem 1rem; border:1px solid var(--line); background:#fff; border-radius:999px; font-size:0.82rem; font-weight:600; cursor:pointer; }
+    .go-btn { display:inline-block; margin-top:1.2rem; padding:0.7rem 1.6rem; background:var(--ink); color:#fff; border-radius:999px; font-weight:600; font-size:0.95rem; text-decoration:none; }
+    @media (max-width:520px){ .grid2 { grid-template-columns:1fr; } }
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <div class="brand"><span class="mark">L</span>Librify</div>
+
+    <!-- Setup form -->
+    <div class="box" id="form-box">
+      <h1>Set up your library</h1>
+      <p class="sub">A couple of details and you're running. You'll get a join code to share with your members.</p>
+
+      <div id="error" class="error"></div>
+      <form id="setup-form">
+        <div class="section-label">Library</div>
+        <label>Library name *</label>
+        <input name="library_name" placeholder="Central City Library" required />
+        <div class="grid2">
+          <div><label>City</label><input name="city" placeholder="Mumbai" /></div>
+          <div><label>Contact phone</label><input name="contact_phone" type="tel" placeholder="Front-desk number" /></div>
+        </div>
+        <label>Address</label>
+        <input name="address" placeholder="Street, area" />
+        <label>Contact email</label>
+        <input name="contact_email" type="email" placeholder="library@example.com" />
+
+        <div class="section-label">Administrator account</div>
+        <label>Your name *</label>
+        <input name="admin_name" placeholder="Head Librarian" required />
+        <div class="grid2">
+          <div><label>Username *</label><input name="username" autocomplete="username" placeholder="admin" required /></div>
+          <div><label>Password *</label><input name="password" type="password" autocomplete="new-password" placeholder="At least 8 characters" minlength="8" required /></div>
+        </div>
+
+        <button type="submit" id="submit-btn">Create library</button>
+      </form>
+      <p class="foot">Already set up? <a href="/login">Librarian sign in</a></p>
+    </div>
+
+    <!-- Success -->
+    <div class="box done" id="done-box" style="display:none;">
+      <h1>You're all set 🎉</h1>
+      <p class="sub" id="done-sub">Your library is live.</p>
+      <div class="code-card">
+        <div class="code-lbl">Member join code</div>
+        <div class="code-val" id="code-val">------</div>
+        <button class="copy-btn" onclick="copyCode()">Copy code</button>
+        <div class="code-hint">Members enter this code when they create an account. You'll approve each request from your dashboard.</div>
+      </div>
+      <a class="go-btn" href="/dashboard">Go to dashboard →</a>
+    </div>
+  </div>
+
+  <script>
+    const form = document.getElementById('setup-form');
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const btn = document.getElementById('submit-btn');
+      const err = document.getElementById('error');
+      btn.textContent = 'Creating…'; btn.disabled = true; err.classList.remove('show');
+      const payload = Object.fromEntries(new FormData(form).entries());
+      try {
+        const res = await fetch('/api/auth/setup', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Setup failed');
+        document.getElementById('form-box').style.display = 'none';
+        document.getElementById('done-sub').textContent = data.library_name + ' is live.';
+        document.getElementById('code-val').textContent = data.join_code;
+        window._code = data.join_code;
+        document.getElementById('done-box').style.display = '';
+      } catch (ex) {
+        err.textContent = ex.message; err.classList.add('show');
+        btn.textContent = 'Create library'; btn.disabled = false;
+      }
+    });
+    function copyCode() {
+      navigator.clipboard.writeText(window._code || '').then(() => {
+        const b = event.target; const t = b.textContent; b.textContent = 'Copied ✓';
+        setTimeout(() => b.textContent = t, 1500);
+      });
+    }
+  </script>
+</body>
+</html>

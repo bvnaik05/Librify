@@ -27,3 +27,21 @@ def login():
 def logout():
     session.clear()
     return jsonify({'message': 'Logged out'})
+
+
+@auth_bp.route('/setup', methods=['POST'])
+@limiter.limit('5 per hour')   # first-run wizard; cap abuse if left reachable
+def setup():
+    """First-run: create the library + first admin, then sign that admin in."""
+    from app.services import library_service
+    data = request.get_json() or {}
+    try:
+        result = library_service.setup(data)
+    except library_service.SetupError as e:
+        return jsonify({'error': str(e)}), e.status
+    admin = result['admin']
+    session['user_id'] = admin['id']
+    session['username'] = admin['username']
+    session['role'] = admin['role']
+    session['full_name'] = admin['full_name']
+    return jsonify({'join_code': result['join_code'], 'library_name': result['library_name']}), 201

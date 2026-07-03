@@ -103,6 +103,12 @@
     .foot a:hover { color: var(--ink); border-color: var(--ink); }
     .keep { text-align: center; font-size: 0.82rem; color: var(--muted); margin-top: 0.9rem; }
 
+    .pending { text-align:center; padding:2.2rem 1.6rem; background:#f4fbf6; border:1px solid #cdeede;
+      border-radius:18px; animation: fadeUp 0.6s var(--ease); }
+    .pending-mark { font-size:2.4rem; }
+    .pending h2 { font-size:1.35rem; font-weight:800; letter-spacing:-0.02em; margin:0.5rem 0 0.4rem; }
+    .pending p { font-size:0.92rem; color:var(--ink-soft); line-height:1.5; }
+
     @media (prefers-reduced-motion: reduce) {
       *, *::before, *::after { animation-duration: 0.01ms !important; animation-delay: 0s !important; transition-duration: 0.01ms !important; }
       .brand, .card, .foot { opacity: 1; }
@@ -165,14 +171,17 @@
       <!-- Create account -->
       <div class="panel" id="panel-signup">
         <form onsubmit="return submitAuth(event, '/portal/auth/signup', form => ({
-                name: form.su_name.value.trim(), email: form.su_email.value.trim(), password: form.su_password.value }))">
+                name: form.su_name.value.trim(), email: form.su_email.value.trim(),
+                password: form.su_password.value, join_code: form.su_code.value.trim().toUpperCase() }))">
+          <label for="su_code">Library code</label>
+          <input id="su_code" name="su_code" type="text" placeholder="From your librarian" style="text-transform:uppercase; letter-spacing:0.15em; font-weight:600;" required />
           <label for="su_name">Full name</label>
           <input id="su_name" name="su_name" type="text" autocomplete="name" placeholder="Ada Lovelace" required />
           <label for="su_email">Email</label>
           <input id="su_email" name="su_email" type="email" autocomplete="email" placeholder="you@example.com" required />
           <label for="su_password">Password</label>
           <input id="su_password" name="su_password" type="password" autocomplete="new-password" placeholder="At least 8 characters" minlength="8" required />
-          <button class="submit" type="submit">Create my library card</button>
+          <button class="submit" type="submit">Request my library card</button>
         </form>
 
         <div class="divider">OR</div>
@@ -184,8 +193,15 @@
             <div class="google-note">Google Sign-In appears here once <b>GOOGLE_CLIENT_ID</b> is configured.</div>
           {% endif %}
         </div>
-        <p class="keep">Instant membership, valid one year. You stay signed in until you sign out.</p>
+        <p class="keep">Enter your library's code above (also needed for Google). A librarian approves new members before first sign-in.</p>
       </div>
+    </div>
+
+    <!-- Pending-approval confirmation -->
+    <div id="pending" class="pending" style="display:none;">
+      <div class="pending-mark">⏳</div>
+      <h2>Request sent</h2>
+      <p id="pending-msg">A librarian will approve your account shortly. You'll be able to sign in once it's approved.</p>
     </div>
 
     <p class="foot">Staff? <a href="/dashboard">Go to the admin panel</a></p>
@@ -225,8 +241,17 @@
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Something went wrong, please try again');
+      // New members await approval — show the confirmation instead of redirecting.
+      if (data.pending) { showPending(data.message); return; }
       // Only ever redirect within the site
       location.href = nextUrl.startsWith('/') && !nextUrl.startsWith('//') ? nextUrl : '/portal/home';
+    }
+
+    function showPending(msg) {
+      document.querySelector('.card').style.display = 'none';
+      const p = document.getElementById('pending');
+      if (msg) document.getElementById('pending-msg').textContent = msg;
+      p.style.display = 'block';
     }
 
     function submitAuth(e, path, buildPayload) {
@@ -244,8 +269,13 @@
 
     function onGoogleCredential(response) {
       hideError();
-      postAuth('/portal/auth/google', { credential: response.credential })
-        .catch(err => showError(err.message));
+      // Include the library code (needed only when joining as a brand-new
+      // member; ignored for returning members signing back in).
+      const codeEl = document.getElementById('su_code');
+      postAuth('/portal/auth/google', {
+        credential: response.credential,
+        join_code: codeEl ? codeEl.value.trim().toUpperCase() : ''
+      }).catch(err => showError(err.message));
     }
 
     function demoLogin(code, phone) {

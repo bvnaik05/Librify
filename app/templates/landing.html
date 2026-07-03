@@ -270,8 +270,10 @@
     </div>
     {% if signed_in %}
       <a class="btn btn-nav" href="/portal/home">Open portal</a>
+    {% elif configured %}
+      <a class="btn btn-nav" href="/login">Librarian sign in</a>
     {% else %}
-      <a class="btn btn-nav" href="/portal/login?mode=signup">Get started</a>
+      <a class="btn btn-nav" href="/setup">Set up your library</a>
     {% endif %}
   </div>
 </nav>
@@ -284,16 +286,20 @@
     <span class="line"><span>your whole library.</span></span>
   </h1>
   <p class="lead fade f1">
-    Librify is the library management system that handles catalogue, circulation,
-    members and fines — and runs the busywork itself.
+    Librify is the library management system for librarians — catalogue, circulation,
+    members and fines in one place. Set up your library in minutes and invite members
+    with a join code.
   </p>
   <div class="cta-row fade f2">
     {% if signed_in %}
       <a class="btn btn-solid" href="/portal/home">Go to your portal <span class="arrow">→</span></a>
       <a class="btn btn-ghost" href="/dashboard">Admin panel</a>
+    {% elif configured %}
+      <a class="btn btn-solid" href="/login">Librarian sign in <span class="arrow">→</span></a>
+      <a class="btn btn-ghost" href="/portal/login">Member area <span class="arrow">→</span></a>
     {% else %}
-      <a class="btn btn-solid" href="/portal/login?mode=signup">Get started free <span class="arrow">→</span></a>
-      <a class="btn btn-ghost" href="/dashboard">Staff login <span class="arrow">→</span></a>
+      <a class="btn btn-solid" href="/setup">Set up your library <span class="arrow">→</span></a>
+      <a class="btn btn-ghost" href="/portal/login">Member area</a>
     {% endif %}
   </div>
 </section>
@@ -345,8 +351,8 @@
 <section class="screen" id="members">
   <div class="feat reveal">
     <span class="num">03 — Members</span>
-    <h2>Every member, <span class="hl">one record each</span>.</h2>
-    <p>Members sign up themselves with email or Google, or get registered at the desk. Either way it's the same account, everywhere.</p>
+    <h2>Members join with a <span class="hl">code you control</span>.</h2>
+    <p>Share your library's join code and members sign up themselves with email or Google. You approve every request from your dashboard — so only real members ever get in.</p>
   </div>
 </section>
 
@@ -508,9 +514,12 @@
     <div class="cta-row" style="justify-content:center;">
       {% if signed_in %}
         <a class="btn btn-solid" href="/portal/home">Open your portal <span class="arrow">→</span></a>
+      {% elif configured %}
+        <a class="btn btn-solid" href="/login">Librarian sign in <span class="arrow">→</span></a>
+        <a class="btn btn-ghost" href="/portal/login">Member sign in</a>
       {% else %}
-        <a class="btn btn-solid" href="/portal/login?mode=signup">Create your account <span class="arrow">→</span></a>
-        <a class="btn btn-ghost" href="/portal/login">Sign in</a>
+        <a class="btn btn-solid" href="/setup">Set up your library <span class="arrow">→</span></a>
+        <a class="btn btn-ghost" href="/portal/login">Member sign in</a>
       {% endif %}
     </div>
   </div>

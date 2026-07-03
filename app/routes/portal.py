@@ -105,9 +105,13 @@ def auth_signup():
     data = request.get_json() or {}
     try:
         member = member_auth_service.signup(
-            data.get('name'), data.get('email'), data.get('password'))
+            data.get('name'), data.get('email'), data.get('password'), data.get('join_code'))
     except member_auth_service.AuthError as e:
         return jsonify({'error': str(e)}), e.status
+    # New members land Pending — don't sign them in; tell them to await approval.
+    if member.get('pending'):
+        return jsonify({'pending': True,
+                        'message': 'Request received! A librarian will approve your account shortly.'}), 202
     _establish_session(member)
     return jsonify(member), 201
 
@@ -137,9 +141,12 @@ def auth_google():
     from app.services import member_auth_service
     data = request.get_json() or {}
     try:
-        member = member_auth_service.login_with_google(data.get('credential'))
+        member = member_auth_service.login_with_google(data.get('credential'), data.get('join_code'))
     except member_auth_service.AuthError as e:
         return jsonify({'error': str(e)}), e.status
+    if member.get('pending'):
+        return jsonify({'pending': True,
+                        'message': 'Request received! A librarian will approve your account shortly.'}), 202
     _establish_session(member)
     return jsonify(member)
 

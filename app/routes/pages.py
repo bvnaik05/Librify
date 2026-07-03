@@ -20,13 +20,29 @@ def staff_page(f):
 
 @pages_bp.route('/')
 def index():
-    # The landing page is pure marketing copy — no database access — so it
-    # renders identically whether the library has zero records or a million.
-    return render_template('landing.html', signed_in='member_id' in session)
+    # Landing targets librarians. Before the library is set up the primary CTA
+    # is the setup wizard; afterwards it's the librarian sign-in.
+    from app.services import library_service
+    return render_template('landing.html',
+                           signed_in='member_id' in session,
+                           configured=library_service.is_configured())
+
+
+@pages_bp.route('/setup')
+def setup():
+    # First-run wizard. Once the library exists there's nothing to set up.
+    from app.services import library_service
+    if library_service.is_configured():
+        return redirect(url_for('pages.login'))
+    return render_template('setup.html')
 
 
 @pages_bp.route('/login')
 def login():
+    # No library yet? The only way in is the setup wizard.
+    from app.services import library_service
+    if not library_service.is_configured():
+        return redirect(url_for('pages.setup'))
     # Already signed in? Skip straight to the console.
     if 'user_id' in session:
         return redirect(url_for('pages.dashboard'))
