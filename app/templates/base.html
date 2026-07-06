@@ -137,12 +137,106 @@
       *, *::before, *::after { animation-duration: 0.001ms !important; transition-duration: 0.001ms !important; scroll-behavior: auto !important; }
       button:hover, button:active, .nav-link:active { transform: none !important; }
     }
+
+    /* ── Responsive shell ────────────────────────────────────────────
+       The console is a fixed 230px sidebar + offset main. On tablets and
+       phones that layout can't work, so the sidebar becomes an off-canvas
+       drawer opened from a top bar, and the main column goes full-width. */
+
+    /* Mobile top bar + drawer backdrop are desktop-hidden by default. */
+    #mobile-topbar { display: none; }
+    #sidebar-backdrop { display: none; }
+
+    @media (max-width: 900px) {
+      /* Sidebar slides in from the left, above the backdrop. */
+      aside.side {
+        transform: translateX(-100%);
+        transition: transform 0.28s var(--ease);
+        z-index: 60; box-shadow: 0 0 40px rgba(0,0,0,0.12);
+      }
+      aside.side.open { transform: translateX(0); }
+
+      /* Main column takes the full width, clearing the fixed top bar. */
+      main { margin-left: 0 !important; }
+      main > div { padding: calc(56px + 1.5rem) 1.15rem 2.5rem !important; }
+
+      /* Fixed top bar with the hamburger + wordmark. */
+      #mobile-topbar {
+        display: flex; align-items: center; gap: 0.75rem;
+        position: fixed; top: 0; left: 0; right: 0; height: 56px; z-index: 45;
+        padding: 0 1rem; background: rgba(255,255,255,0.9);
+        -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
+        border-bottom: 1px solid var(--line);
+      }
+      #sidebar-toggle {
+        display: inline-flex; align-items: center; justify-content: center;
+        width: 40px; height: 40px; border-radius: 10px; border: 1px solid var(--line);
+        background: #fff; cursor: pointer; color: var(--ink); flex-shrink: 0;
+      }
+      #mobile-topbar .mt-brand { display: flex; align-items: center; gap: 0.5rem; font-weight: 800; letter-spacing: -0.02em; }
+      #mobile-topbar .mt-brand .mark {
+        width: 26px; height: 26px; border-radius: 7px; background: var(--ink); color: #fff;
+        display: flex; align-items: center; justify-content: center; font-size: 0.9rem; font-weight: 800;
+      }
+
+      /* Backdrop dims the page while the drawer is open. */
+      #sidebar-backdrop {
+        display: block; position: fixed; inset: 0; z-index: 55;
+        background: rgba(10,10,10,0.4); opacity: 0; pointer-events: none;
+        transition: opacity 0.28s var(--ease);
+        -webkit-backdrop-filter: blur(1px); backdrop-filter: blur(1px);
+      }
+      #sidebar-backdrop.show { opacity: 1; pointer-events: auto; }
+    }
+
+    /* ── Fluid layout helpers for the (class-less, inline-styled) content ──
+       Content pages set grids/tables with inline styles, so these overrides
+       use !important to reflow them on small screens without touching each
+       page. Matching by the exact inline substring keeps them targeted. */
+    @media (max-width: 760px) {
+      /* Multi-column card/stat grids collapse toward one or two columns. */
+      main [style*="repeat(4,1fr)"],
+      main [style*="repeat(5,1fr)"] { grid-template-columns: repeat(2,1fr) !important; }
+      main [style*="repeat(3,1fr)"],
+      main [style*="grid-template-columns:1fr 1fr"] { grid-template-columns: 1fr !important; }
+
+      /* Header/toolbar rows that put a title opposite actions may wrap. */
+      main [style*="justify-content:space-between"] { flex-wrap: wrap; row-gap: 0.75rem; }
+    }
+    @media (max-width: 460px) {
+      main [style*="repeat(4,1fr)"],
+      main [style*="repeat(5,1fr)"] { grid-template-columns: 1fr !important; }
+    }
+
+    /* Wide data tables scroll horizontally inside their card instead of
+       overflowing the page. The card keeps its rounded corners; the inner
+       padded container scrolls. */
+    @media (max-width: 640px) {
+      main [id$="-table"], #books-output {
+        overflow-x: auto; -webkit-overflow-scrolling: touch;
+      }
+      main [id$="-table"] table, #books-output table { min-width: 560px; }
+      /* Inputs at <16px make iOS Safari auto-zoom on focus; pin to 16px. */
+      input, select, textarea { font-size: 16px !important; }
+      /* Roomier tap targets + tighter modal padding on phones. */
+      .modal-overlay { padding: 0.75rem !important; align-items: flex-start !important; }
+      .modal-overlay > div { padding: 1.5rem !important; margin-top: 1.5rem; max-height: calc(100vh - 3rem) !important; overflow-y: auto; }
+    }
   </style>
 </head>
 <body class="min-h-screen flex" style="background:var(--bg);color:var(--ink);">
 
+  <!-- Mobile top bar (shown < 900px) -->
+  <div id="mobile-topbar">
+    <button id="sidebar-toggle" onclick="toggleSidebar()" aria-label="Open menu" aria-controls="app-sidebar" aria-expanded="false">
+      <svg width="20" height="20" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M4 6h16M4 12h16M4 18h16"/></svg>
+    </button>
+    <a href="/" class="mt-brand"><span class="mark">L</span>Librify</a>
+  </div>
+  <div id="sidebar-backdrop" onclick="toggleSidebar(false)"></div>
+
   <!-- Sidebar -->
-  <aside class="side" style="width:230px; min-height:100vh; position:fixed; left:0; top:0; bottom:0; z-index:30; display:flex; flex-direction:column;">
+  <aside class="side" id="app-sidebar" style="width:230px; min-height:100vh; position:fixed; left:0; top:0; bottom:0; z-index:30; display:flex; flex-direction:column;">
 
     <!-- Wordmark -->
     <div style="padding: 1.5rem 1.25rem; border-bottom: 1px solid var(--line);">
@@ -308,8 +402,30 @@
     // click, not just its ✕ button. Pages that need cleanup on close keep
     // their own close handlers and reset state when the modal is reopened.
     function dismissModal(el) { if (el) el.classList.add('hidden'); }
+
+    // ── Mobile sidebar drawer ─────────────────────────────────────────
+    // Toggles the off-canvas sidebar and its backdrop below 900px. Pass an
+    // explicit boolean to force open/closed (backdrop + close buttons do).
+    function toggleSidebar(force) {
+      const side = document.getElementById('app-sidebar');
+      const backdrop = document.getElementById('sidebar-backdrop');
+      const btn = document.getElementById('sidebar-toggle');
+      const open = force !== undefined ? force : !side.classList.contains('open');
+      side.classList.toggle('open', open);
+      backdrop.classList.toggle('show', open);
+      if (btn) btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+      document.body.style.overflow = open ? 'hidden' : '';
+    }
+    // Tapping a nav destination closes the drawer (the page then navigates).
+    document.querySelectorAll('#app-sidebar .nav-link').forEach(a =>
+      a.addEventListener('click', () => toggleSidebar(false)));
+    // Returning to desktop width must not leave the page scroll-locked.
+    window.addEventListener('resize', () => { if (window.innerWidth > 900) toggleSidebar(false); });
+
     document.addEventListener('keydown', (e) => {
       if (e.key !== 'Escape') return;
+      // Escape closes the drawer first if it is open, else the top modal.
+      if (document.getElementById('app-sidebar').classList.contains('open')) { toggleSidebar(false); return; }
       const open = [...document.querySelectorAll('.modal-overlay:not(.hidden)')].pop();
       dismissModal(open);
     });
