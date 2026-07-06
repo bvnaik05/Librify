@@ -4,3 +4,5 @@ __pycache__/
 *.db
 .env
 seed.py
+*.bak
+*.sqlite3

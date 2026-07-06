@@ -178,7 +178,8 @@ def auth_signup():
     data = request.get_json() or {}
     try:
         member = member_auth_service.signup(
-            data.get('name'), data.get('email'), data.get('password'), data.get('join_code'))
+            data.get('name'), data.get('email'), data.get('password'),
+            data.get('join_code'), data.get('phone'))
     except member_auth_service.AuthError as e:
         return jsonify({'error': str(e)}), e.status
     # New members sign in immediately and land on the payment screen — the
@@ -212,7 +213,8 @@ def auth_google():
     from app.services import member_auth_service
     data = request.get_json() or {}
     try:
-        member = member_auth_service.login_with_google(data.get('credential'), data.get('join_code'))
+        member = member_auth_service.login_with_google(
+            data.get('credential'), data.get('join_code'), data.get('phone'))
     except member_auth_service.AuthError as e:
         return jsonify({'error': str(e)}), e.status
     _establish_session(member)
@@ -358,6 +360,28 @@ def api_profile():
     if not m:
         return jsonify({'error': 'Member not found'}), 404
     return jsonify(dict(m))
+
+@portal_bp.route('/api/profile', methods=['POST'])
+@membership_active_required
+def api_update_profile():
+    """Let a member fill in / correct their own contact details. Currently the
+    phone number — validated through the same rule signup uses so it can never
+    be saved blank or malformed. Lets legacy accounts (created before phone was
+    mandatory) complete their record from the portal."""
+    from app.services import member_auth_service
+    data = request.get_json() or {}
+    if 'phone' not in data:
+        return jsonify({'error': 'Nothing to update'}), 400
+    try:
+        phone = member_auth_service.clean_phone(data.get('phone'))
+    except member_auth_service.AuthError as e:
+        return jsonify({'error': str(e)}), e.status
+    db = get_db()
+    db.execute('UPDATE members SET phone = ? WHERE id = ?', (phone, session['member_id']))
+    db.commit()
+    m = db.execute('SELECT * FROM members WHERE id = ?', (session['member_id'],)).fetchone()
+    return jsonify(dict(m))
+
 
 @portal_bp.route('/api/profile-summary')
 @membership_active_required

@@ -40,6 +40,30 @@
     display:flex; flex-wrap:wrap; gap:0.35rem 1.25rem;
   }
   .insight b { color:#111; font-weight:600; }
+
+  /* ── Contact details (editable) ── */
+  .contact-card { background:#fff; border:1px solid #e5e3de; border-radius:8px; overflow:hidden; margin-bottom:1.5rem; }
+  .cc-row { display:flex; align-items:center; gap:1rem; padding:0.8rem 1.15rem; border-bottom:1px solid #f0ede8; font-size:0.9rem; }
+  .cc-row:last-child { border-bottom:none; }
+  .cc-label { width:80px; flex-shrink:0; color:#999; font-size:0.8rem; }
+  .cc-value { flex:1; min-width:0; color:#111; display:flex; align-items:center; gap:0.6rem; flex-wrap:wrap; }
+  .cc-missing { color:#b45309; }
+  .cc-link { background:none; border:none; color:#3d6b5a; font-weight:600; cursor:pointer; font-size:0.82rem; padding:0; text-decoration:underline; }
+  .cc-link:hover { color:#111; }
+  .cc-edit-row { display:flex; gap:0.5rem; align-items:center; flex-wrap:wrap; }
+  .cc-edit-row input {
+    padding:0.4rem 0.6rem; border:1px solid #d1cfc9; border-radius:8px; font-size:0.9rem;
+    background:#fafaf8; outline:none; width:190px; max-width:100%;
+  }
+  .cc-edit-row input:focus { border-color:#111; }
+  .cc-save { padding:0.4rem 0.9rem; background:#111; color:#fff; border:none; border-radius:999px; font-size:0.82rem; font-weight:600; cursor:pointer; }
+  .cc-cancel { padding:0.4rem 0.8rem; background:#fff; color:#666; border:1px solid #d1cfc9; border-radius:999px; font-size:0.82rem; cursor:pointer; }
+  .phone-prompt {
+    display:flex; align-items:center; gap:0.75rem; flex-wrap:wrap;
+    background:#fffbeb; border:1px solid #f0d080; border-radius:8px;
+    padding:0.85rem 1.1rem; margin-bottom:1.5rem; font-size:0.88rem; color:#7a5500;
+  }
+  .phone-prompt button { padding:0.4rem 0.95rem; background:#111; color:#fff; border:none; border-radius:999px; font-size:0.82rem; font-weight:600; cursor:pointer; }
 </style>
 
 <h1 style="font-size:1.75rem;color:#111;margin-bottom:1.25rem;">My Profile</h1>
@@ -49,6 +73,32 @@
   <div style="flex:1;min-width:0;">
     <div class="prof-name" id="prof-name">Loading…</div>
     <div class="prof-meta" id="prof-meta">—</div>
+  </div>
+</div>
+
+<!-- Prompt shown only when a (legacy) account is missing its phone number. -->
+<div id="phone-prompt" class="phone-prompt" style="display:none;">
+  <span style="flex:1;min-width:180px;">📱 Add your phone number so the library can reach you about holds, renewals and due dates.</span>
+  <button onclick="editPhone()">Add phone</button>
+</div>
+
+<!-- Contact details -->
+<div class="contact-card">
+  <div class="cc-row">
+    <span class="cc-label">Email</span>
+    <span class="cc-value" id="cc-email">—</span>
+  </div>
+  <div class="cc-row">
+    <span class="cc-label">Phone</span>
+    <span class="cc-value" id="cc-phone-view">
+      <span id="cc-phone-text">—</span>
+      <button class="cc-link" onclick="editPhone()" id="cc-phone-edit-btn">Edit</button>
+    </span>
+    <span class="cc-value cc-edit-row" id="cc-phone-edit" style="display:none;">
+      <input id="cc-phone-input" type="tel" inputmode="numeric" autocomplete="tel" placeholder="10-digit mobile number" />
+      <button class="cc-save" onclick="savePhone()">Save</button>
+      <button class="cc-cancel" onclick="cancelPhone()">Cancel</button>
+    </span>
   </div>
 </div>
 
@@ -100,6 +150,9 @@ async function loadProfile() {
     : `expires ${fmtDate(m.membership_expiry)}`;
   document.getElementById('prof-meta').innerHTML =
     `${esc(m.member_code)} · ${esc(m.email || m.phone || '')}<br>Member since ${fmtDate(m.membership_start)} · ${expiryLine}`;
+
+  // ── Contact details ──
+  renderContact(m);
 
   // ── Stat cells ──
   document.getElementById('v-borrowed').textContent = summary.total_borrowed;
@@ -192,6 +245,51 @@ async function cancelRes(id) {
     loadProfile();
   } catch(e) { showToast(e.message, 'error'); }
 }
+
+// ── Contact details (email read-only, phone editable) ──────────────────
+let _member = null;
+
+function renderContact(m) {
+  _member = m;
+  document.getElementById('cc-email').textContent = m.email || 'Not on file';
+  const hasPhone = !!(m.phone && String(m.phone).trim());
+  const text = document.getElementById('cc-phone-text');
+  text.textContent = hasPhone ? m.phone : 'Not added yet';
+  text.className = hasPhone ? '' : 'cc-missing';
+  document.getElementById('cc-phone-edit-btn').textContent = hasPhone ? 'Edit' : 'Add';
+  // Nudge only legacy accounts that never captured a phone number.
+  document.getElementById('phone-prompt').style.display = hasPhone ? 'none' : 'flex';
+}
+
+function editPhone() {
+  document.getElementById('cc-phone-view').style.display = 'none';
+  document.getElementById('cc-phone-edit').style.display = 'flex';
+  const input = document.getElementById('cc-phone-input');
+  input.value = (_member && _member.phone) || '';
+  input.focus();
+}
+
+function cancelPhone() {
+  document.getElementById('cc-phone-edit').style.display = 'none';
+  document.getElementById('cc-phone-view').style.display = 'flex';
+}
+
+async function savePhone() {
+  const input = document.getElementById('cc-phone-input');
+  const phone = input.value.trim();
+  try {
+    const updated = await papi('/api/profile', { method: 'POST', body: JSON.stringify({ phone }) });
+    showToast('Phone number saved');
+    cancelPhone();
+    renderContact(updated);
+  } catch (e) { showToast(e.message, 'error'); }
+}
+
+// Enter saves, Escape cancels while editing the phone.
+document.getElementById('cc-phone-input').addEventListener('keydown', e => {
+  if (e.key === 'Enter') { e.preventDefault(); savePhone(); }
+  else if (e.key === 'Escape') cancelPhone();
+});
 
 function esc(s) { return s == null ? '' : String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
 

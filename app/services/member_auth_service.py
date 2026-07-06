@@ -21,6 +21,27 @@ from app.repositories import user_repository
 
 _EMAIL_RE = re.compile(r'^[^@\s]+@[^@\s]+\.[^@\s]+$')
 
+
+def clean_phone(raw):
+    """Normalise and validate a phone number for storage.
+
+    Strips spaces, dashes, brackets and a leading '+', then requires 10–15
+    digits (10 for a bare Indian mobile, more once a country code is included).
+    Returns the digit string, or raises AuthError so no member is ever stored
+    with a blank / junk phone. Shared by every path that creates a member so the
+    rule is enforced in exactly one place.
+    """
+    digits = re.sub(r'[\s\-().]', '', (raw or '').strip())
+    if digits.startswith('+'):
+        digits = digits[1:]
+    if not digits:
+        raise AuthError('Please enter your phone number')
+    if not digits.isdigit():
+        raise AuthError('Phone number may only contain digits')
+    if not (10 <= len(digits) <= 15):
+        raise AuthError('Please enter a valid phone number (10–15 digits)')
+    return digits
+
 # New self-service signups get a one-year membership, mirroring what the
 # admin panel grants when staff register a member manually.
 _MEMBERSHIP_DAYS = 365
@@ -82,7 +103,7 @@ def _record_login(db, member_id):
     db.commit()
 
 
-def signup(full_name, email, password, join_code):
+def signup(full_name, email, password, join_code, phone=None):
     from app.services import library_service
     full_name = (full_name or '').strip()
     email = (email or '').strip().lower()
@@ -92,6 +113,9 @@ def signup(full_name, email, password, join_code):
         raise AuthError('Please tell us your name')
     if not _EMAIL_RE.match(email):
         raise AuthError('Please enter a valid email address')
+    # Phone is mandatory so a self-service member is stored with the same
+    # complete details as one a librarian registers at the desk.
+    phone = clean_phone(phone)
     if len(password) < 8:
         raise AuthError('Password must be at least 8 characters')
     if not library_service.is_configured():
@@ -110,11 +134,11 @@ def signup(full_name, email, password, join_code):
     # Registered but Pending — the member cannot sign in until a librarian
     # approves them from the dashboard queue.
     cur = db.execute(
-        '''INSERT INTO members (member_code, first_name, last_name, email,
+        '''INSERT INTO members (member_code, first_name, last_name, email, phone,
                                 membership_start, membership_expiry, status,
                                 password_hash, approval_status, created_at)
-           VALUES (?, ?, ?, ?, ?, ?, 'Active', ?, 'Pending', datetime('now'))''',
-        (code, first, last, email, today.isoformat(),
+           VALUES (?, ?, ?, ?, ?, ?, ?, 'Active', ?, 'Pending', datetime('now'))''',
+        (code, first, last, email, phone, today.isoformat(),
          (today + timedelta(days=_MEMBERSHIP_DAYS)).isoformat(),
          generate_password_hash(password))
     )
@@ -186,7 +210,7 @@ def _verify_google_token(credential):
     return claims
 
 
-def login_with_google(credential, join_code=None):
+def login_with_google(credential, join_code=None, phone=None):
     from app.services import library_service
     if not credential:
         raise AuthError('Missing Google credential')
@@ -215,16 +239,19 @@ def login_with_google(credential, join_code=None):
             raise AuthError('This library is not set up yet. Please check back soon.', 400)
         if not library_service.validate_join_code(join_code):
             raise AuthError('To join with Google, enter your library code first.', 403)
+        # A new Google member also supplies a phone (from the join form) so the
+        # record is complete — exactly like the email/password path.
+        phone = clean_phone(phone)
         first = claims.get('given_name') or (claims.get('name') or email or 'Member').split()[0]
         last = claims.get('family_name') or ''
         code = _new_member_code(db)
         today = date.today()
         cur = db.execute(
-            '''INSERT INTO members (member_code, first_name, last_name, email,
+            '''INSERT INTO members (member_code, first_name, last_name, email, phone,
                                     membership_start, membership_expiry, status,
                                     google_sub, avatar_url, approval_status, created_at)
-               VALUES (?, ?, ?, ?, ?, ?, 'Active', ?, ?, 'Pending', datetime('now'))''',
-            (code, first, last, email or None, today.isoformat(),
+               VALUES (?, ?, ?, ?, ?, ?, ?, 'Active', ?, ?, 'Pending', datetime('now'))''',
+            (code, first, last, email or None, phone, today.isoformat(),
              (today + timedelta(days=_MEMBERSHIP_DAYS)).isoformat(), sub, picture)
         )
         user_repository.log_action(None, 'MEMBER_SIGNUP', 'member', cur.lastrowid, f'{email} via Google (pending payment)')

@@ -66,7 +66,7 @@ CREATE TABLE members (
     avatar_url TEXT,               -- profile picture from Google
     approval_status TEXT NOT NULL DEFAULT 'Approved', -- Pending / Approved / Rejected (self-signups start Pending)
     onboarded_prefs INTEGER DEFAULT 0, -- 1 once the member has picked favourite genres/authors
-    created_at DATETIME,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP, -- defaulted so every member row is timestamped
     last_login DATETIME
 );
 
@@ -304,9 +304,12 @@ CREATE INDEX IF NOT EXISTS idx_fines_member_status ON fines(member_id, status);
 CREATE INDEX IF NOT EXISTS idx_fines_return        ON fines(return_id);
 CREATE INDEX IF NOT EXISTS idx_fines_collected_by  ON fines(collected_by);
 
--- members: portal login lookups (email/password and Google)
+-- members: portal login lookups (email/password and Google), the pending
+-- approval queue, and status-scoped scans (expiry sync, auto-suspend).
 CREATE UNIQUE INDEX IF NOT EXISTS idx_members_google_sub ON members(google_sub) WHERE google_sub IS NOT NULL;
-CREATE INDEX IF NOT EXISTS idx_members_email ON members(email);
+CREATE INDEX IF NOT EXISTS idx_members_email    ON members(email);
+CREATE INDEX IF NOT EXISTS idx_members_approval ON members(approval_status);
+CREATE INDEX IF NOT EXISTS idx_members_status   ON members(status);
 
 -- waitlist: queue ordering + active-demand counts per title
 CREATE INDEX IF NOT EXISTS idx_waitlist_book_status ON waitlist(book_id, status);

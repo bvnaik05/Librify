@@ -172,13 +172,16 @@
       <div class="panel" id="panel-signup">
         <form onsubmit="return submitAuth(event, '/portal/auth/signup', form => ({
                 name: form.su_name.value.trim(), email: form.su_email.value.trim(),
-                password: form.su_password.value, join_code: form.su_code.value.trim().toUpperCase() }))">
+                phone: form.su_phone.value.trim(), password: form.su_password.value,
+                join_code: form.su_code.value.trim().toUpperCase() }))">
           <label for="su_code">Library code</label>
           <input id="su_code" name="su_code" type="text" placeholder="From your librarian" style="text-transform:uppercase; letter-spacing:0.15em; font-weight:600;" required />
           <label for="su_name">Full name</label>
           <input id="su_name" name="su_name" type="text" autocomplete="name" placeholder="Ada Lovelace" required />
           <label for="su_email">Email</label>
           <input id="su_email" name="su_email" type="email" autocomplete="email" placeholder="you@example.com" required />
+          <label for="su_phone">Phone number</label>
+          <input id="su_phone" name="su_phone" type="tel" autocomplete="tel" inputmode="numeric" placeholder="10-digit mobile number" required />
           <label for="su_password">Password</label>
           <input id="su_password" name="su_password" type="password" autocomplete="new-password" placeholder="At least 8 characters" minlength="8" required />
           <button class="submit" type="submit">Request my library card</button>
@@ -193,7 +196,7 @@
             <div class="google-note">Google Sign-In appears here once <b>GOOGLE_CLIENT_ID</b> is configured.</div>
           {% endif %}
         </div>
-        <p class="keep">Enter your library's code above (also needed for Google). After signing up you'll pay the membership fee and a librarian verifies it before your first sign-in.</p>
+        <p class="keep">Enter your library's code and phone number above (both also needed to join with Google). After signing up you'll pay the membership fee and a librarian verifies it before your first sign-in.</p>
       </div>
     </div>
 
@@ -274,12 +277,16 @@
 
     function onGoogleCredential(response) {
       hideError();
-      // Include the library code (needed only when joining as a brand-new
-      // member; ignored for returning members signing back in).
+      // Include the library code + phone (needed only when joining as a
+      // brand-new member; both are ignored for a returning member signing back
+      // in). A new member joining via Google must fill these on the sign-up tab
+      // first, so their record is stored just as complete as an email signup.
       const codeEl = document.getElementById('su_code');
+      const phoneEl = document.getElementById('su_phone');
       postAuth('/portal/auth/google', {
         credential: response.credential,
-        join_code: codeEl ? codeEl.value.trim().toUpperCase() : ''
+        join_code: codeEl ? codeEl.value.trim().toUpperCase() : '',
+        phone: phoneEl ? phoneEl.value.trim() : ''
       }).catch(err => showError(err.message));
     }
 

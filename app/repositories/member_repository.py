@@ -127,15 +127,18 @@ def get_all_members():
         ORDER BY first_name
     ''').fetchall()
 
-def add_member(member_code, first_name, last_name, 
+def add_member(member_code, first_name, last_name,
                email, phone, membership_start, membership_expiry):
     db = get_db()
+    # created_at is set explicitly so desk-registered members carry the same
+    # timestamp self-signups do — otherwise it lands NULL and the pending /
+    # newest-first orderings that lean on created_at treat them inconsistently.
     db.execute('''
-        INSERT INTO members 
-        (member_code, first_name, last_name, email, 
-         phone, membership_start, membership_expiry)
-        VALUES (?, ?, ?, ?, ?, ?, ?)
-    ''', (member_code, first_name, last_name, 
+        INSERT INTO members
+        (member_code, first_name, last_name, email,
+         phone, membership_start, membership_expiry, created_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, datetime('now'))
+    ''', (member_code, first_name, last_name,
           email, phone, membership_start, membership_expiry))
     db.commit()
 
