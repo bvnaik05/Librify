@@ -58,7 +58,7 @@
     .toast.hidden { opacity: 0; pointer-events: none; }
     .toast-success { background: var(--ink); }
     .toast-error { background: #b91c1c; }
-    .modal-overlay { position: fixed; inset: 0; background: rgba(10,10,10,0.35); -webkit-backdrop-filter: blur(3px); backdrop-filter: blur(3px); z-index: 40; display: flex; align-items: center; justify-content: center; padding: 1rem; }
+    .modal-overlay { position: fixed; inset: 0; background: rgba(10,10,10,0.45); z-index: 40; display: flex; align-items: center; justify-content: center; padding: 1rem; }
     .modal-overlay.hidden { display: none; }
 
     /* ── UX polish (global) ─────────────────────────────────────────
@@ -74,9 +74,11 @@
     button:not(:disabled):hover { transform: translateY(-1px); }
     button:not(:disabled):active { transform: translateY(0) scale(0.985); }
 
-    /* Content settles in on load. */
+    /* Content settles in on load. Opacity-only — animating transform here would
+       make <main> a containing block for position:fixed, which pushes centred
+       modals off-screen. */
     main { animation: pageIn 0.4s var(--ease) both; }
-    @keyframes pageIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+    @keyframes pageIn { from { opacity: 0; } to { opacity: 1; } }
 
     /* Modal open animation. */
     .modal-overlay:not(.hidden) { animation: overlayIn 0.2s var(--ease); }
