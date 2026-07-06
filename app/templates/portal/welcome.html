@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Welcome · Librify</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
+  <style>
+    :root { --ink:#0a0a0a; --ink-soft:#6b6b6b; --muted:#a3a3a3; --line:#ececec; --pill:#f4f4f4; --accent:#22c55e; --ease:cubic-bezier(0.16,1,0.3,1); }
+    *, *::before, *::after { box-sizing:border-box; margin:0; padding:0; font-family:'Inter',system-ui,-apple-system,sans-serif; }
+    body { background:#fff; color:var(--ink); min-height:100vh; display:flex; align-items:center; justify-content:center; padding:2rem 1.25rem;
+      background-image:radial-gradient(48rem 28rem at 50% -10rem, rgba(34,197,94,0.08), transparent 60%); }
+    .shell { width:100%; max-width:600px; }
+    .brand { display:flex; align-items:center; justify-content:center; gap:0.55rem; margin-bottom:1.4rem; font-size:1.35rem; font-weight:800; letter-spacing:-0.03em; }
+    .brand .mark { width:30px; height:30px; border-radius:9px; background:var(--ink); color:#fff; display:flex; align-items:center; justify-content:center; font-size:1rem; font-weight:800; }
+    .box { background:#fff; border:1px solid var(--line); border-radius:20px; padding:2.25rem; box-shadow:0 30px 70px rgba(16,16,16,0.07); opacity:0; animation:fadeUp .55s var(--ease) .05s forwards; }
+    @keyframes fadeUp { from { opacity:0; transform:translateY(16px);} to { opacity:1; transform:none;} }
+    h1 { font-size:1.7rem; font-weight:800; letter-spacing:-0.03em; margin-bottom:0.35rem; line-height:1.15; }
+    .sub { font-size:0.95rem; color:var(--muted); margin-bottom:1.9rem; line-height:1.5; }
+    .label { font-size:0.72rem; text-transform:uppercase; letter-spacing:0.08em; color:var(--accent); font-weight:700; margin:0 0 0.5rem; }
+    .hint { font-size:0.82rem; color:var(--muted); margin:-0.15rem 0 0.85rem; }
+    .chip-wrap { display:flex; flex-wrap:wrap; gap:0.55rem; }
+    .chip { padding:0.5rem 1rem; border:1px solid var(--line); border-radius:999px; font-size:0.9rem; cursor:pointer; user-select:none; transition:all .15s var(--ease); background:#fff; color:#444; }
+    .chip:hover { border-color:var(--ink); transform:translateY(-1px); }
+    .chip.on { background:var(--ink); color:#fff; border-color:var(--ink); }
+    .chip.on::before { content:'✓ '; }
+    .section { margin-top:1.9rem; }
+    .author-in { width:100%; padding:0.7rem 0.9rem; border:1px solid var(--line); border-radius:12px; font-size:0.95rem; background:#fbfaf8; outline:none; transition:border-color .2s, box-shadow .2s; }
+    .author-in:focus { border-color:var(--ink); background:#fff; box-shadow:0 0 0 3px rgba(10,10,10,0.06); }
+    .sugg { position:relative; }
+    .sugg-list { position:absolute; left:0; right:0; top:calc(100% + 4px); border:1px solid var(--line); border-radius:12px; background:#fff; box-shadow:0 12px 30px rgba(0,0,0,0.1); max-height:200px; overflow-y:auto; display:none; z-index:5; }
+    .sugg-list div { padding:0.6rem 0.9rem; font-size:0.9rem; cursor:pointer; }
+    .sugg-list div:hover { background:var(--pill); }
+    .tags { display:flex; flex-wrap:wrap; gap:0.5rem; margin-top:0.75rem; }
+    .tag { display:inline-flex; align-items:center; gap:0.45rem; padding:0.35rem 0.5rem 0.35rem 0.85rem; background:var(--pill); border-radius:999px; font-size:0.88rem; }
+    .tag b { font-weight:600; }
+    .tag .x { cursor:pointer; color:#999; font-weight:700; width:18px; height:18px; display:inline-flex; align-items:center; justify-content:center; border-radius:50%; }
+    .tag .x:hover { background:#e4e4e4; color:#333; }
+    .actions { display:flex; gap:0.75rem; margin-top:2.1rem; }
+    .actions button { padding:0.8rem 1.2rem; border-radius:999px; font-size:0.95rem; font-weight:600; cursor:pointer; transition:transform .2s var(--ease), box-shadow .2s var(--ease); }
+    .save { flex:1; background:var(--ink); color:#fff; border:none; }
+    .save:hover:not(:disabled) { transform:translateY(-2px); box-shadow:0 10px 22px rgba(10,10,10,0.18); }
+    .save:disabled { opacity:0.55; cursor:wait; }
+    .skip { background:#fff; color:var(--ink-soft); border:1px solid var(--line); }
+    .skip:hover { color:var(--ink); border-color:#d4d4d4; }
+    .error { background:#fdf2f2; color:#7f1d1d; border:1px solid #f3d3d3; border-radius:10px; padding:0.55rem 0.8rem; font-size:0.9rem; margin-top:1rem; display:none; }
+    .error.show { display:block; }
+    @media (max-width:520px){ .box { padding:1.6rem 1.35rem; } h1 { font-size:1.45rem; } .actions { flex-direction:column-reverse; } }
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <div class="brand"><span class="mark">L</span>Librify</div>
+    <div class="box">
+      <h1>Welcome{% if session.get('member_name') %}, {{ session['member_name'].split()[0] }}{% endif %}! 📚</h1>
+      <p class="sub">Tell us what you love to read and we'll line up books you'll actually want. This takes ten seconds — or skip and we'll learn from what you borrow.</p>
+
+      <div class="label">Favourite genres</div>
+      <p class="hint">Tap any that appeal to you.</p>
+      <div class="chip-wrap" id="genres"><span style="color:#bbb;font-size:0.9rem;">Loading…</span></div>
+
+      <div class="section">
+        <div class="label">Favourite authors <span style="text-transform:none;letter-spacing:0;color:#c4c4c4;font-weight:500;">— optional</span></div>
+        <div class="sugg">
+          <input class="author-in" id="author-in" placeholder="Start typing an author's name…" autocomplete="off" />
+          <div class="sugg-list" id="author-sugg"></div>
+        </div>
+        <div class="tags" id="author-tags"></div>
+      </div>
+
+      <div class="error" id="err"></div>
+
+      <div class="actions">
+        <button class="skip" onclick="finish(true)">Skip for now</button>
+        <button class="save" id="save-btn" onclick="finish(false)">Save &amp; continue</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const picked = new Set();
+    const authors = new Set();
+
+    async function papi(path, opts={}) {
+      const res = await fetch('/portal' + path, { headers: { 'Content-Type': 'application/json' }, ...opts });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Request failed');
+      return data;
+    }
+    const esc = s => String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+    const escA = s => String(s||'').replace(/'/g,"\\'").replace(/"/g,'&quot;');
+
+    // Genres
+    (async () => {
+      try {
+        const cats = await papi('/api/onboarding-categories');
+        document.getElementById('genres').innerHTML = cats.length
+          ? cats.map(c => `<div class="chip" data-id="${c.id}" onclick="toggle(this)">${esc(c.name)}</div>`).join('')
+          : '<span style="color:#bbb;font-size:0.9rem;">No genres yet.</span>';
+      } catch (e) {
+        document.getElementById('genres').innerHTML = '<span style="color:#bbb;font-size:0.9rem;">Could not load genres.</span>';
+      }
+    })();
+
+    function toggle(el) {
+      const id = Number(el.dataset.id);
+      if (picked.has(id)) { picked.delete(id); el.classList.remove('on'); }
+      else { picked.add(id); el.classList.add('on'); }
+    }
+
+    // Author autocomplete
+    let timer = null;
+    const input = document.getElementById('author-in');
+    const sugg = document.getElementById('author-sugg');
+    input.addEventListener('input', () => {
+      clearTimeout(timer);
+      const q = input.value.trim();
+      if (q.length < 2) { sugg.style.display = 'none'; return; }
+      timer = setTimeout(async () => {
+        let list = [];
+        try { list = await papi('/api/authors?q=' + encodeURIComponent(q)); } catch (e) {}
+        list = list.filter(a => !authors.has(a)).slice(0, 8);
+        if (!list.length) { sugg.style.display = 'none'; return; }
+        sugg.innerHTML = list.map(a => `<div onclick="addAuthor('${escA(a)}')">${esc(a)}</div>`).join('');
+        sugg.style.display = '';
+      }, 200);
+    });
+    document.addEventListener('click', (e) => { if (!e.target.closest('.sugg')) sugg.style.display = 'none'; });
+
+    function addAuthor(name) { authors.add(name); input.value = ''; sugg.style.display = 'none'; renderTags(); }
+    function removeAuthor(name) { authors.delete(name); renderTags(); }
+    function renderTags() {
+      document.getElementById('author-tags').innerHTML = [...authors].map(a =>
+        `<span class="tag"><b>${esc(a)}</b><span class="x" onclick="removeAuthor('${escA(a)}')">×</span></span>`).join('');
+    }
+
+    async function finish(skip) {
+      const btn = document.getElementById('save-btn');
+      const err = document.getElementById('err');
+      err.classList.remove('show');
+      btn.disabled = true; if (!skip) btn.textContent = 'Saving…';
+      try {
+        // Either way we mark them onboarded so this screen never nags again;
+        // skipping just saves an empty set.
+        await papi('/api/preferences', { method: 'POST', body: JSON.stringify({
+          category_ids: skip ? [] : [...picked],
+          authors: skip ? [] : [...authors],
+        })});
+        window.location = '/portal/home';
+      } catch (e) {
+        err.textContent = e.message; err.classList.add('show');
+        btn.disabled = false; btn.textContent = 'Save & continue';
+      }
+    }
+  </script>
+</body>
+</html>

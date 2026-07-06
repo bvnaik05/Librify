@@ -65,6 +65,19 @@
     }
     .nav-link:hover { background: var(--pill); color: var(--ink); }
     .nav-link.active { background: var(--pill); color: var(--ink); font-weight: 600; }
+    /* Attention badge (e.g. membership payments waiting to be verified). */
+    .nav-badge {
+      margin-left: auto; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px;
+      background: #ef4444; color: #fff; font-size: 0.7rem; font-weight: 700;
+      display: inline-flex; align-items: center; justify-content: center; line-height: 1;
+      box-shadow: 0 0 0 0 rgba(239,68,68,0.5); animation: badgePulse 1.8s ease-out infinite;
+    }
+    @keyframes badgePulse {
+      0%   { box-shadow: 0 0 0 0 rgba(239,68,68,0.45); }
+      70%  { box-shadow: 0 0 0 7px rgba(239,68,68,0); }
+      100% { box-shadow: 0 0 0 0 rgba(239,68,68,0); }
+    }
+    @media (prefers-reduced-motion: reduce) { .nav-badge { animation: none; } }
     .nav-link svg { flex-shrink: 0; opacity: 0.55; }
     .nav-link.active svg { opacity: 0.9; }
 
@@ -150,6 +163,7 @@
       <a href="/members" class="nav-link {% if request.path == '/members' %}active{% endif %}">
         <svg width="15" height="15" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
         Members
+        <span id="members-badge" class="nav-badge" style="display:none;" title="Membership payments waiting to be verified"></span>
       </a>
       <a href="/circulation" class="nav-link {% if request.path == '/circulation' %}active{% endif %}">
         <svg width="15" height="15" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4"/></svg>
@@ -268,6 +282,26 @@
     {% endif %}
 
     loadSession();
+
+    // ── Members attention badge (membership payments to verify) ───────
+    // Shown on the Members nav item across every console page so a waiting
+    // payment is never missed. Pages that act on the queue (dashboard,
+    // members) call window.refreshMembersBadge() to update it immediately.
+    async function refreshMembersBadge() {
+      const badge = document.getElementById('members-badge');
+      if (!badge) return;
+      let count = 0;
+      try { count = (await api('/members/pending')).length; } catch (e) { return; }
+      if (count > 0) {
+        badge.textContent = count > 99 ? '99+' : count;
+        badge.style.display = '';
+      } else {
+        badge.style.display = 'none';
+      }
+    }
+    window.refreshMembersBadge = refreshMembersBadge;
+    refreshMembersBadge();
+    setInterval(refreshMembersBadge, 30000);   // keep fresh while the tab is open
 
     // ── Modal ergonomics (global) ────────────────────────────────────
     // Any `.modal-overlay` can be dismissed with Escape or a backdrop

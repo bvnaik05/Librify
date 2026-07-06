@@ -126,9 +126,27 @@ def membership():
         return redirect(url_for('portal.home'))
     return render_template('portal/membership.html')
 
+@portal_bp.route('/welcome')
+@member_page_active
+def welcome():
+    # One-time reading-preferences onboarding, shown once right after a
+    # membership activates. Already-onboarded members skip straight to home.
+    member = get_db().execute(
+        'SELECT onboarded_prefs FROM members WHERE id = ?', (session['member_id'],)
+    ).fetchone()
+    if member and member['onboarded_prefs']:
+        return redirect(url_for('portal.home'))
+    return render_template('portal/welcome.html')
+
 @portal_bp.route('/home')
 @member_page_active
 def home():
+    # First visit after activation → collect reading preferences once.
+    member = get_db().execute(
+        'SELECT onboarded_prefs FROM members WHERE id = ?', (session['member_id'],)
+    ).fetchone()
+    if member and not member['onboarded_prefs']:
+        return redirect(url_for('portal.welcome'))
     return render_template('portal/home.html')
 
 @portal_bp.route('/catalogue')

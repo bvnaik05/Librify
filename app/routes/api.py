@@ -642,7 +642,7 @@ def get_pending_members():
 def verify_member_payment(member_id):
     """Approve: confirm the payment was received, activating the membership."""
     from app.services import membership_service
-    data = request.get_json() or {}
+    data = request.get_json(silent=True) or {}
     try:
         result = membership_service.verify_payment(
             member_id, _uid(), approve=True, note=data.get('note'))
@@ -657,7 +657,7 @@ def reject_member(member_id):
     """Decline the pending payment; the member stays Pending and can retry with a
     corrected reference."""
     from app.services import membership_service
-    data = request.get_json() or {}
+    data = request.get_json(silent=True) or {}
     try:
         membership_service.verify_payment(member_id, _uid(), approve=False, note=data.get('note'))
         return jsonify({'message': 'Payment declined'})

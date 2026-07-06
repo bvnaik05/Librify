@@ -523,6 +523,7 @@ async function decideMember(id, action) {
   if (!res.ok) { const d = await res.json().catch(()=>({})); alert(d.error || 'Action failed'); return; }
   loadPending();
   loadStats();
+  if (window.refreshMembersBadge) window.refreshMembersBadge();
 }
 
 loadStats(); loadOverdue(); loadMembers(); loadPending();

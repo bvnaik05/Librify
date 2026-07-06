@@ -2,12 +2,36 @@
 {% block title %}Members · Librify{% endblock %}
 
 {% block content %}
-<div style="display:flex; align-items:baseline; justify-content:space-between; margin-bottom:2rem;">
-  <div>
-    <h1 style="font-size:1.75rem; color:#111;">Members</h1>
-    <p style="font-size:0.875rem; color:#888; margin-top:0.15rem;">Enrolments &amp; memberships</p>
+<div style="margin-bottom:2rem;">
+  <h1 style="font-size:1.75rem; color:#111;">Members</h1>
+  <p style="font-size:0.875rem; color:#888; margin-top:0.15rem;">Enrolments &amp; memberships</p>
+</div>
+
+<!-- ── Membership payments awaiting verification ─────────────────────── -->
+<style>
+  #verify-panel { display:none; border:1px solid #e5d9b0; background:#fdfaf0; border-radius:8px; margin-bottom:1.75rem; overflow:hidden; }
+  #verify-panel .vp-head { display:flex; align-items:center; justify-content:space-between; padding:0.85rem 1.1rem; border-bottom:1px solid #efe6c8; }
+  #verify-panel .vp-title { display:flex; align-items:center; gap:0.55rem; color:#7a5c00; font-weight:600; font-size:0.95rem; }
+  #verify-panel .vp-count { background:#e0b84a; color:#fff; font-size:0.72rem; font-weight:700; padding:0.1rem 0.5rem; border-radius:999px; }
+  .vp-row { display:flex; align-items:center; gap:0.75rem; padding:0.75rem 1.1rem; border-bottom:1px solid #f0ead6; font-size:0.9rem; }
+  .vp-row:last-child { border-bottom:none; }
+  .vp-info { flex:1; min-width:0; }
+  .vp-info b { color:#222; font-weight:600; }
+  .vp-info .vp-sub { color:#7a5c00; font-size:0.82rem; margin-top:0.2rem; }
+  .vp-info code { background:#f5edd2; padding:0.05rem 0.35rem; border-radius:4px; }
+  .vp-btn { padding:0.4rem 0.9rem; border-radius:999px; font-size:0.82rem; font-weight:600; cursor:pointer; border:1px solid #e0ddd5; }
+  .vp-approve { background:#14231d; color:#fff; border-color:#14231d; }
+  .vp-reject { background:#fff; color:#8a8a8a; }
+</style>
+<div id="verify-panel">
+  <div class="vp-head">
+    <div class="vp-title">
+      <span style="font-size:1.05rem;">🔔</span> Membership payments to verify
+      <span class="vp-count" id="vp-count">0</span>
+    </div>
+    <span style="font-size:0.75rem; color:#a08a4a;">Confirm the payment landed, then activate</span>
   </div>
-  <button onclick="openAddMember()" style="padding:0.45rem 1.1rem; background:#111; color:#fff; border:none; border-radius:4px; font-size:0.875rem; cursor:pointer; font-family:'EB Garamond',Georgia,serif;">+ Enrol</button>
+  <div id="verify-list"></div>
 </div>
 
 <!-- Status filter — segmented tabs with live counts -->
@@ -34,34 +58,6 @@
 </div>
 
 <!-- Add Member Modal -->
-<div id="add-member-modal" class="modal-overlay hidden">
-  <div style="background:#fff; border-radius:6px; width:100%; max-width:380px; padding:2rem;">
-    <h2 style="font-size:1.2rem; margin-bottom:1.25rem;">Enrol New Member</h2>
-    <div style="display:grid; grid-template-columns:1fr 1fr; gap:0.75rem; margin-bottom:0.75rem;">
-      <div>
-        <label style="display:block;font-size:0.75rem;color:#666;margin-bottom:0.25rem;">First Name *</label>
-        <input id="m-first" style="width:100%;padding:0.45rem 0.7rem;border:1px solid #d1cfc9;border-radius:4px;font-size:0.95rem;font-family:'EB Garamond',Georgia,serif;background:#fafaf8;outline:none;" />
-      </div>
-      <div>
-        <label style="display:block;font-size:0.75rem;color:#666;margin-bottom:0.25rem;">Last Name *</label>
-        <input id="m-last" style="width:100%;padding:0.45rem 0.7rem;border:1px solid #d1cfc9;border-radius:4px;font-size:0.95rem;font-family:'EB Garamond',Georgia,serif;background:#fafaf8;outline:none;" />
-      </div>
-    </div>
-    <div style="margin-bottom:0.75rem;">
-      <label style="display:block;font-size:0.75rem;color:#666;margin-bottom:0.25rem;">Phone *</label>
-      <input id="m-phone" type="tel" style="width:100%;padding:0.45rem 0.7rem;border:1px solid #d1cfc9;border-radius:4px;font-size:0.95rem;font-family:'EB Garamond',Georgia,serif;background:#fafaf8;outline:none;" />
-    </div>
-    <div style="margin-bottom:0.75rem;">
-      <label style="display:block;font-size:0.75rem;color:#666;margin-bottom:0.25rem;">Email</label>
-      <input id="m-email" type="email" style="width:100%;padding:0.45rem 0.7rem;border:1px solid #d1cfc9;border-radius:4px;font-size:0.95rem;font-family:'EB Garamond',Georgia,serif;background:#fafaf8;outline:none;" />
-    </div>
-    <div style="display:flex; gap:0.5rem; justify-content:flex-end; margin-top:1rem;">
-      <button onclick="closeModal('add-member-modal')" style="padding:0.45rem 1rem;background:#f5f4f0;color:#333;border:1px solid #d1cfc9;border-radius:4px;font-size:0.875rem;cursor:pointer;font-family:'EB Garamond',Georgia,serif;">Cancel</button>
-      <button onclick="submitAddMember()" style="padding:0.45rem 1rem;background:#111;color:#fff;border:none;border-radius:4px;font-size:0.875rem;cursor:pointer;font-family:'EB Garamond',Georgia,serif;">Enrol</button>
-    </div>
-  </div>
-</div>
-
 <!-- Member Detail Modal -->
 <div id="member-modal" class="modal-overlay hidden">
   <div style="background:#fff; border-radius:6px; width:100%; max-width:580px; padding:2rem; max-height:90vh; overflow-y:auto;">
@@ -204,26 +200,42 @@ async function memberAction(id, action) {
   } catch(e) { showToast(e.message,'error'); }
 }
 
-function openAddMember() {
-  ['m-first','m-last','m-phone','m-email'].forEach(id => document.getElementById(id).value='');
-  document.getElementById('add-member-modal').classList.remove('hidden');
-}
-
-async function submitAddMember() {
-  try {
-    const res = await api('/members', {method:'POST', body:JSON.stringify({
-      first_name: document.getElementById('m-first').value,
-      last_name: document.getElementById('m-last').value,
-      phone: document.getElementById('m-phone').value,
-      email: document.getElementById('m-email').value
-    })});
-    closeModal('add-member-modal');
-    showToast('Enrolled · ' + res.member_code);
-    loadMembers();
-  } catch(e) { showToast(e.message,'error'); }
-}
-
 function closeModal(id) { document.getElementById(id).classList.add('hidden'); }
+
+// ── Membership payments awaiting verification ─────────────────────────
+function _esc(s){ return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+
+async function loadVerifyQueue() {
+  let pending;
+  try { pending = await api('/members/pending'); } catch (e) { return; }
+  const panel = document.getElementById('verify-panel');
+  const list = document.getElementById('verify-list');
+  document.getElementById('vp-count').textContent = pending.length;
+  if (!pending.length) { panel.style.display = 'none'; return; }
+  panel.style.display = '';
+  list.innerHTML = pending.map(m => `
+    <div class="vp-row" id="vp-${m.member_id}">
+      <div class="vp-info">
+        <b>${_esc(m.first_name)} ${_esc(m.last_name)}</b>
+        <span style="color:#999;">· ${_esc(m.email || m.member_code)}</span>
+        <div class="vp-sub">Paid <b>₹${Math.round(m.amount)}</b> · UPI ref <code>${_esc(m.upi_ref)}</code>${m.submitted_at ? ' · ' + fmtDateTime(m.submitted_at) : ''}</div>
+      </div>
+      <button class="vp-btn vp-approve" onclick="decideVerify(${m.member_id},'verify-payment')">Verify &amp; approve</button>
+      <button class="vp-btn vp-reject" onclick="decideVerify(${m.member_id},'reject')">Reject</button>
+    </div>`).join('');
+}
+
+async function decideVerify(id, action) {
+  try {
+    await api(`/members/${id}/${action}`, { method: 'POST' });
+    showToast(action === 'reject' ? 'Payment declined' : 'Payment verified — membership activated');
+  } catch (e) { showToast(e.message, 'error'); return; }
+  loadVerifyQueue();
+  loadMembers();
+  if (window.refreshMembersBadge) window.refreshMembersBadge();
+}
+
 loadMembers();
+loadVerifyQueue();
 </script>
 {% endblock %}
