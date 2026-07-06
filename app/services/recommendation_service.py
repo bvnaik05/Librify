@@ -57,6 +57,22 @@ def get_recommendation(member_id, explore_ratio=EXPLORE_RATIO):
     cat_counts    = Counter(h['category_id'] for h in history if h['category_id'] is not None)
     author_counts = Counter((h['author'] or '').strip().lower() for h in history if h['author'])
 
+    # Cold start: a member with no borrowing history has an empty taste profile,
+    # so every candidate would fall into exploration (raw popularity). Seed the
+    # profile from the genres/authors they picked at onboarding so their very
+    # first nudges match stated taste. Once real history exists it dominates and
+    # these seeds are ignored.
+    if not history:
+        prefs = db.execute('''
+            SELECT pref_type, category_id, author
+            FROM member_preferences WHERE member_id = ?
+        ''', (member_id,)).fetchall()
+        for p in prefs:
+            if p['pref_type'] == 'category' and p['category_id'] is not None:
+                cat_counts[p['category_id']] += 1
+            elif p['pref_type'] == 'author' and p['author']:
+                author_counts[p['author'].strip().lower()] += 1
+
     # ── Candidate pool: everything on the shelf right now ────────────────
     # popularity = lifetime issue count, used to rank exploration picks and to
     # break ties among equally-relevant exploitation picks.

@@ -103,3 +103,80 @@ def validate_join_code(code):
     if not lib:
         return False
     return (code or '').strip().upper() == lib['join_code'].upper()
+
+
+# ── Paid-membership config ──────────────────────────────────────────────────
+# Fee and period are stored in library_settings (admin-editable); the QR image
+# lives on the single `library` row as a base64 data-URI.
+
+def get_membership_fee():
+    val = user_repository.get_setting('membership_fee')
+    try:
+        return float(val)
+    except (TypeError, ValueError):
+        return 500.0
+
+
+def get_membership_period_days():
+    val = user_repository.get_setting('membership_period_days')
+    try:
+        return int(val)
+    except (TypeError, ValueError):
+        return 30
+
+
+def get_payment_config():
+    """Everything a member needs on the payment screen (and the admin settings
+    prefill): the fee, period, and the uploaded QR data-URI (may be None)."""
+    lib = get_library()
+    return {
+        'fee': get_membership_fee(),
+        'period_days': get_membership_period_days(),
+        'payment_qr': lib['payment_qr'] if lib and 'payment_qr' in lib.keys() else None,
+    }
+
+
+# Guard the in-DB QR image: base64 data-URIs balloon fast, so cap the stored
+# size and only accept the image types a phone gallery/screenshot produces.
+_MAX_QR_BYTES = 1_500_000  # ~1.5 MB of raw image → ~2 MB base64
+_ALLOWED_QR_MIME = ('image/png', 'image/jpeg', 'image/webp')
+
+
+def update_payment_settings(qr_data_uri=None, fee=None, period_days=None):
+    """Store the payment QR (base64 data-URI) and/or fee/period. Each argument is
+    optional so the same call powers both first-run onboarding and later edits.
+    Raises SetupError on a bad image or non-positive amounts."""
+    db = get_db()
+    lib = get_library()
+    if not lib:
+        raise SetupError('Library is not set up yet', 409)
+
+    if qr_data_uri is not None:
+        header, _, _ = qr_data_uri.partition(',')
+        mime = header.split(';')[0].removeprefix('data:').strip().lower()
+        if not header.startswith('data:') or mime not in _ALLOWED_QR_MIME:
+            raise SetupError('Please upload a PNG, JPG or WebP image of your QR')
+        if len(qr_data_uri) > _MAX_QR_BYTES * 2:
+            raise SetupError('That image is too large — please upload one under 1.5 MB')
+        db.execute('UPDATE library SET payment_qr = ? WHERE id = ?', (qr_data_uri, lib['id']))
+
+    if fee is not None:
+        try:
+            fee = float(fee)
+        except (TypeError, ValueError):
+            raise SetupError('Membership fee must be a number')
+        if fee <= 0:
+            raise SetupError('Membership fee must be greater than zero')
+        user_repository.upsert_setting('membership_fee', str(fee))
+
+    if period_days is not None:
+        try:
+            period_days = int(period_days)
+        except (TypeError, ValueError):
+            raise SetupError('Membership period must be a whole number of days')
+        if period_days <= 0:
+            raise SetupError('Membership period must be greater than zero')
+        user_repository.upsert_setting('membership_period_days', str(period_days))
+
+    db.commit()
+    return get_payment_config()

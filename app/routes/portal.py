@@ -26,6 +26,29 @@ def api_member_required(f):
     return wrapper
 
 
+def membership_active_required(f):
+    """Gate the portal proper (catalogue, loans, wordplay, recommendations)
+    behind an active paid membership. A signed-in-but-unpaid member gets a 403
+    with their current state so the front-end can route them to the payment or
+    waiting screen."""
+    @wraps(f)
+    def wrapper(*args, **kwargs):
+        if 'member_id' not in session:
+            return jsonify({'error': 'Not signed in'}), 401
+        from app.services import membership_service
+        member = get_db().execute(
+            'SELECT * FROM members WHERE id = ?', (session['member_id'],)
+        ).fetchone()
+        if not member:
+            session.clear()
+            return jsonify({'error': 'Not signed in'}), 401
+        state = membership_service.membership_state(member)
+        if state != 'active':
+            return jsonify({'error': 'Membership not active', 'membership_state': state}), 403
+        return f(*args, **kwargs)
+    return wrapper
+
+
 def _establish_session(member):
     """Log a member in. session.permanent + Flask's rolling cookie refresh
     keeps them signed in until they explicitly sign out."""
@@ -53,6 +76,25 @@ def _get_setting(key, default):
         return default
 
 
+def member_page_active(f):
+    """Page guard: send a signed-in-but-unpaid member to the payment screen so
+    they never see the portal shell before their membership is active."""
+    @wraps(f)
+    @member_login_required
+    def wrapper(*args, **kwargs):
+        from app.services import membership_service
+        member = get_db().execute(
+            'SELECT * FROM members WHERE id = ?', (session['member_id'],)
+        ).fetchone()
+        if not member:
+            session.clear()
+            return redirect(url_for('portal.login'))
+        if membership_service.membership_state(member) != 'active':
+            return redirect(url_for('portal.membership'))
+        return f(*args, **kwargs)
+    return wrapper
+
+
 # ── Pages ─────────────────────────────────────────────────────────
 
 @portal_bp.route('/')
@@ -71,28 +113,41 @@ def login():
         mode=request.args.get('mode', 'signin'),
     )
 
-@portal_bp.route('/home')
+@portal_bp.route('/membership')
 @member_login_required
+def membership():
+    # The pay / awaiting-verification / rejected screen. Active members have
+    # nothing to do here — send them into the portal.
+    from app.services import membership_service
+    member = get_db().execute(
+        'SELECT * FROM members WHERE id = ?', (session['member_id'],)
+    ).fetchone()
+    if member and membership_service.membership_state(member) == 'active':
+        return redirect(url_for('portal.home'))
+    return render_template('portal/membership.html')
+
+@portal_bp.route('/home')
+@member_page_active
 def home():
     return render_template('portal/home.html')
 
 @portal_bp.route('/catalogue')
-@member_login_required
+@member_page_active
 def catalogue():
     return render_template('portal/catalogue.html')
 
 @portal_bp.route('/history')
-@member_login_required
+@member_page_active
 def history():
     return render_template('portal/history.html')
 
 @portal_bp.route('/profile')
-@member_login_required
+@member_page_active
 def profile():
     return render_template('portal/profile.html')
 
 @portal_bp.route('/wordplay')
-@member_login_required
+@member_page_active
 def wordplay():
     return render_template('portal/wordplay.html')
 
@@ -108,10 +163,8 @@ def auth_signup():
             data.get('name'), data.get('email'), data.get('password'), data.get('join_code'))
     except member_auth_service.AuthError as e:
         return jsonify({'error': str(e)}), e.status
-    # New members land Pending — don't sign them in; tell them to await approval.
-    if member.get('pending'):
-        return jsonify({'pending': True,
-                        'message': 'Request received! A librarian will approve your account shortly.'}), 202
+    # New members sign in immediately and land on the payment screen — the
+    # membership only activates once they pay and an admin verifies it.
     _establish_session(member)
     return jsonify(member), 201
 
@@ -144,9 +197,6 @@ def auth_google():
         member = member_auth_service.login_with_google(data.get('credential'), data.get('join_code'))
     except member_auth_service.AuthError as e:
         return jsonify({'error': str(e)}), e.status
-    if member.get('pending'):
-        return jsonify({'pending': True,
-                        'message': 'Request received! A librarian will approve your account shortly.'}), 202
     _establish_session(member)
     return jsonify(member)
 
@@ -157,10 +207,104 @@ def auth_logout():
     return jsonify({'ok': True})
 
 
+# ── Membership payment & onboarding API ───────────────────────────
+# These stay behind api_member_required (session only, NOT membership-active) so
+# a signed-in-but-unpaid member can actually reach them to pay and onboard.
+
+def _current_member():
+    return get_db().execute(
+        'SELECT * FROM members WHERE id = ?', (session['member_id'],)
+    ).fetchone()
+
+
+@portal_bp.route('/api/membership')
+@api_member_required
+def api_membership():
+    """State + fee + QR for the payment screen."""
+    from app.services import membership_service
+    member = _current_member()
+    if not member:
+        session.clear()
+        return jsonify({'error': 'Not signed in'}), 401
+    view = membership_service.payment_view(member)
+    view['member_name'] = session.get('member_name')
+    return jsonify(view)
+
+
+@portal_bp.route('/api/membership/pay', methods=['POST'])
+@api_member_required
+@limiter.limit('10 per hour')
+def api_membership_pay():
+    """Submit the UPI reference for manual verification."""
+    from app.services import membership_service
+    data = request.get_json() or {}
+    try:
+        return jsonify(membership_service.submit_payment(
+            session['member_id'], data.get('upi_ref'))), 201
+    except membership_service.MembershipError as e:
+        return jsonify({'error': str(e)}), e.status
+
+
+@portal_bp.route('/api/preferences', methods=['GET'])
+@api_member_required
+def api_get_preferences():
+    from app.services import member_service
+    prefs = member_service.get_preferences(session['member_id'])
+    member = _current_member()
+    prefs['onboarded'] = bool(member and member['onboarded_prefs'])
+    return jsonify(prefs)
+
+
+@portal_bp.route('/api/preferences', methods=['POST'])
+@api_member_required
+def api_save_preferences():
+    from app.services import member_service
+    data = request.get_json() or {}
+    prefs = member_service.save_preferences(
+        session['member_id'],
+        category_ids=data.get('category_ids') or [],
+        authors=data.get('authors') or [],
+    )
+    return jsonify({'ok': True, **prefs})
+
+
+@portal_bp.route('/api/authors')
+@api_member_required
+def api_authors():
+    """Distinct catalogue authors for the onboarding autocomplete."""
+    db = get_db()
+    q = request.args.get('q', '').strip()
+    if q:
+        rows = db.execute(
+            "SELECT DISTINCT author FROM books WHERE author LIKE ? "
+            "ORDER BY author LIMIT 20", (f'%{q}%',)
+        ).fetchall()
+    else:
+        rows = db.execute(
+            "SELECT DISTINCT author FROM books WHERE author != '' "
+            "ORDER BY author LIMIT 50"
+        ).fetchall()
+    return jsonify([r['author'] for r in rows])
+
+
+@portal_bp.route('/api/onboarding-categories')
+@api_member_required
+def api_onboarding_categories():
+    """Genres for the onboarding chips (available even before membership is
+    active, unlike the active-gated /api/categories)."""
+    db = get_db()
+    cats = db.execute('''
+        SELECT c.id, c.name, COUNT(b.id) AS book_count
+        FROM categories c JOIN books b ON b.category_id = c.id
+        GROUP BY c.id ORDER BY book_count DESC
+    ''').fetchall()
+    return jsonify([dict(c) for c in cats])
+
+
 # ── Member API ────────────────────────────────────────────────────
 
 @portal_bp.route('/api/profile')
-@api_member_required
+@membership_active_required
 def api_profile():
     db = get_db()
     m = db.execute('SELECT * FROM members WHERE id = ?', (session['member_id'],)).fetchone()
@@ -169,7 +313,7 @@ def api_profile():
     return jsonify(dict(m))
 
 @portal_bp.route('/api/profile-summary')
-@api_member_required
+@membership_active_required
 def api_profile_summary():
     """Aggregate a member's whole borrowing behaviour into one payload for the
     profile page: membership, lifetime loan stats, punctuality, fines, favourite
@@ -264,7 +408,7 @@ def api_profile_summary():
 
 
 @portal_bp.route('/api/my-issues')
-@api_member_required
+@membership_active_required
 def api_my_issues():
     db = get_db()
     issues = db.execute('''
@@ -299,7 +443,7 @@ def _member_owns_issue(issue_id):
 
 
 @portal_bp.route('/api/renew-eligibility/<int:issue_id>')
-@api_member_required
+@membership_active_required
 def api_renew_eligibility(issue_id):
     from app.services import circulation_service
     if not _member_owns_issue(issue_id):
@@ -309,7 +453,7 @@ def api_renew_eligibility(issue_id):
 
 
 @portal_bp.route('/api/renew', methods=['POST'])
-@api_member_required
+@membership_active_required
 def api_renew():
     from app.services import circulation_service
     from app.services.circulation_service import RenewalNotAllowed
@@ -326,7 +470,7 @@ def api_renew():
 
 
 @portal_bp.route('/api/my-history')
-@api_member_required
+@membership_active_required
 def api_my_history():
     db = get_db()
     history = db.execute('''
@@ -350,7 +494,7 @@ def api_my_history():
     return jsonify([dict(h) for h in history])
 
 @portal_bp.route('/api/my-fines')
-@api_member_required
+@membership_active_required
 def api_my_fines():
     db = get_db()
     fines = db.execute('''
@@ -368,7 +512,7 @@ def api_my_fines():
     return jsonify([dict(f) for f in fines])
 
 @portal_bp.route('/api/recommendation')
-@api_member_required
+@membership_active_required
 def api_recommendation():
     """One book to nudge the member to borrow next — 80% a title close to their
     taste, 20% a fresh pick to widen it. See recommendation_service."""
@@ -380,7 +524,7 @@ def api_recommendation():
 
 
 @portal_bp.route('/api/catalogue')
-@api_member_required
+@membership_active_required
 def api_catalogue():
     db = get_db()
     q = request.args.get('q', '').strip()
@@ -407,7 +551,7 @@ def api_catalogue():
     return jsonify([dict(b) for b in books])
 
 @portal_bp.route('/api/categories')
-@api_member_required
+@membership_active_required
 def api_categories():
     db = get_db()
     cats = db.execute('''
@@ -420,7 +564,7 @@ def api_categories():
     return jsonify([dict(c) for c in cats])
 
 @portal_bp.route('/api/reserve', methods=['POST'])
-@api_member_required
+@membership_active_required
 def api_reserve():
     from app.services import reservation_service
     data = request.get_json() or {}
@@ -434,7 +578,7 @@ def api_reserve():
 
 
 @portal_bp.route('/api/reservations/<int:reservation_id>/cancel', methods=['POST'])
-@api_member_required
+@membership_active_required
 def api_cancel_reservation(reservation_id):
     from app.services import reservation_service
     try:
@@ -444,7 +588,7 @@ def api_cancel_reservation(reservation_id):
         return jsonify({'error': str(e)}), 400
 
 @portal_bp.route('/api/my-reservations')
-@api_member_required
+@membership_active_required
 def api_my_reservations():
     from app.services import reservation_service
     rows = reservation_service.get_member_reservations(session['member_id'])
@@ -462,21 +606,21 @@ def _wp_date():
 
 
 @portal_bp.route('/api/wordplay/summary')
-@api_member_required
+@membership_active_required
 def api_wp_summary():
     from app.services import wordplay_service
     return jsonify(wordplay_service.summary(session['member_id']))
 
 
 @portal_bp.route('/api/wordplay/leaderboard')
-@api_member_required
+@membership_active_required
 def api_wp_leaderboard():
     from app.services import wordplay_service
     return jsonify(wordplay_service.weekly_leaderboard(member_id=session['member_id']))
 
 
 @portal_bp.route('/api/wordplay/oddbook')
-@api_member_required
+@membership_active_required
 def api_wp_oddbook():
     """Today's Odd Book puzzle. answer_id is included so the client can give
     instant Kahoot-style feedback; the score is still recomputed server-side on
@@ -492,7 +636,7 @@ def api_wp_oddbook():
 
 
 @portal_bp.route('/api/wordplay/oddbook', methods=['POST'])
-@api_member_required
+@membership_active_required
 def api_wp_oddbook_submit():
     from app.services import wordplay_service
     data = request.get_json() or {}
@@ -503,7 +647,7 @@ def api_wp_oddbook_submit():
 
 
 @portal_bp.route('/api/wordplay/strands')
-@api_member_required
+@membership_active_required
 def api_wp_strands():
     from app.services import wordplay_service
     mid = session['member_id']
@@ -516,7 +660,7 @@ def api_wp_strands():
 
 
 @portal_bp.route('/api/wordplay/strands', methods=['POST'])
-@api_member_required
+@membership_active_required
 def api_wp_strands_submit():
     from app.services import wordplay_service
     data = request.get_json() or {}
@@ -527,7 +671,7 @@ def api_wp_strands_submit():
 
 
 @portal_bp.route('/api/wordplay/redeem', methods=['POST'])
-@api_member_required
+@membership_active_required
 def api_wp_redeem():
     from app.services import wordplay_service
     data = request.get_json() or {}
@@ -538,7 +682,7 @@ def api_wp_redeem():
 
 
 @portal_bp.route('/api/wordplay/apply-credit', methods=['POST'])
-@api_member_required
+@membership_active_required
 def api_wp_apply_credit():
     """Apply the member's waiver wallet to their standing unpaid fines now."""
     from app.services import fine_credit_service

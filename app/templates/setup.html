@@ -83,6 +83,30 @@
       <p class="foot">Already set up? <a href="/login">Librarian sign in</a></p>
     </div>
 
+    <!-- Step 2: payment QR + membership fee -->
+    <div class="box" id="payment-box" style="display:none;">
+      <h1>Collect membership fees</h1>
+      <p class="sub">Upload your UPI QR and set your fee. Members scan this to pay, then submit their payment reference for you to verify.</p>
+
+      <div id="pay-error" class="error"></div>
+      <form id="payment-form">
+        <div class="section-label">Payment QR</div>
+        <label>Upload your UPI / payment QR *</label>
+        <input type="file" id="qr-file" accept="image/png,image/jpeg,image/webp" required />
+        <div id="qr-preview" style="display:none; text-align:center; margin:0.4rem 0 1rem;">
+          <img id="qr-img" alt="QR preview" style="max-width:180px; max-height:180px; border:1px solid var(--line); border-radius:12px; padding:6px; background:#fff;" />
+        </div>
+
+        <div class="section-label">Membership fee</div>
+        <div class="grid2">
+          <div><label>Fee (₹) *</label><input id="fee" type="number" min="1" step="1" value="500" required /></div>
+          <div><label>Period (days) *</label><input id="period" type="number" min="1" step="1" value="30" required /></div>
+        </div>
+
+        <button type="submit" id="pay-submit">Save & finish</button>
+      </form>
+    </div>
+
     <!-- Success -->
     <div class="box done" id="done-box" style="display:none;">
       <h1>You're all set 🎉</h1>
@@ -112,14 +136,51 @@
         });
         const data = await res.json();
         if (!res.ok) throw new Error(data.error || 'Setup failed');
-        document.getElementById('form-box').style.display = 'none';
-        document.getElementById('done-sub').textContent = data.library_name + ' is live.';
-        document.getElementById('code-val').textContent = data.join_code;
+        // Library + admin created (we're now signed in). Move to the payment
+        // step; the join code is revealed only after that's saved.
         window._code = data.join_code;
-        document.getElementById('done-box').style.display = '';
+        window._libName = data.library_name;
+        document.getElementById('form-box').style.display = 'none';
+        document.getElementById('payment-box').style.display = '';
       } catch (ex) {
         err.textContent = ex.message; err.classList.add('show');
         btn.textContent = 'Create library'; btn.disabled = false;
+      }
+    });
+
+    // QR preview
+    const qrFile = document.getElementById('qr-file');
+    qrFile.addEventListener('change', () => {
+      const f = qrFile.files[0];
+      if (!f) return;
+      const url = URL.createObjectURL(f);
+      document.getElementById('qr-img').src = url;
+      document.getElementById('qr-preview').style.display = '';
+    });
+
+    // Step 2 — save QR + fee, then reveal the join code
+    document.getElementById('payment-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const btn = document.getElementById('pay-submit');
+      const err = document.getElementById('pay-error');
+      err.classList.remove('show');
+      if (!qrFile.files[0]) { err.textContent = 'Please upload your payment QR'; err.classList.add('show'); return; }
+      btn.textContent = 'Saving…'; btn.disabled = true;
+      const fd = new FormData();
+      fd.append('qr', qrFile.files[0]);
+      fd.append('fee', document.getElementById('fee').value);
+      fd.append('period', document.getElementById('period').value);
+      try {
+        const res = await fetch('/api/library/payment-settings', { method: 'POST', body: fd });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Could not save payment settings');
+        document.getElementById('payment-box').style.display = 'none';
+        document.getElementById('done-sub').textContent = window._libName + ' is live.';
+        document.getElementById('code-val').textContent = window._code;
+        document.getElementById('done-box').style.display = '';
+      } catch (ex) {
+        err.textContent = ex.message; err.classList.add('show');
+        btn.textContent = 'Save & finish'; btn.disabled = false;
       }
     });
     function copyCode() {

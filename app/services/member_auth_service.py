@@ -51,11 +51,15 @@ def _split_name(full_name):
 
 
 def _public(member):
+    from app.services import membership_service
     return {
         'id': member['id'],
         'member_code': member['member_code'],
         'name': f"{member['first_name']} {member['last_name']}".strip(),
         'avatar_url': member['avatar_url'],
+        # Drives portal routing: 'awaiting_payment' → payment screen,
+        # 'awaiting_verification' → waiting screen, 'active' → the portal.
+        'membership_state': membership_service.membership_state(member),
     }
 
 
@@ -65,12 +69,10 @@ def _ensure_not_suspended(member):
 
 
 def _ensure_approved(member):
-    """Self-service signups must be approved by a librarian before they can sign
-    in — this is the gate that keeps bogus accounts out."""
+    """A declined join request can never sign in. Pending members CAN sign in —
+    they land on the payment screen and stay gated out of the portal proper by
+    `membership_active_required` until their payment is verified."""
     status = member['approval_status'] if 'approval_status' in member.keys() else 'Approved'
-    if status == 'Pending':
-        raise AuthError("Your account is awaiting librarian approval. "
-                        "You'll be able to sign in once it's approved.", 403)
     if status == 'Rejected':
         raise AuthError('Your join request was declined. Please contact the library.', 403)
 
@@ -117,13 +119,13 @@ def signup(full_name, email, password, join_code):
          generate_password_hash(password))
     )
     member_id = cur.lastrowid
-    user_repository.log_action(None, 'MEMBER_SIGNUP', 'member', member_id, f'{email} via password (pending)')
+    user_repository.log_action(None, 'MEMBER_SIGNUP', 'member', member_id, f'{email} via password (pending payment)')
     db.commit()
 
+    # Signed up but not yet paid: they get a session and land on the payment
+    # screen (membership_state = 'awaiting_payment').
     member = db.execute('SELECT * FROM members WHERE id = ?', (member_id,)).fetchone()
-    result = _public(member)
-    result['pending'] = True
-    return result
+    return _public(member)
 
 
 def login(email, password):
@@ -225,12 +227,10 @@ def login_with_google(credential, join_code=None):
             (code, first, last, email or None, today.isoformat(),
              (today + timedelta(days=_MEMBERSHIP_DAYS)).isoformat(), sub, picture)
         )
-        user_repository.log_action(None, 'MEMBER_SIGNUP', 'member', cur.lastrowid, f'{email} via Google (pending)')
+        user_repository.log_action(None, 'MEMBER_SIGNUP', 'member', cur.lastrowid, f'{email} via Google (pending payment)')
         db.commit()
         member = db.execute('SELECT * FROM members WHERE id = ?', (cur.lastrowid,)).fetchone()
-        result = _public(member)
-        result['pending'] = True
-        return result
+        return _public(member)
 
     _ensure_approved(member)
     _ensure_not_suspended(member)

@@ -9,6 +9,7 @@ CREATE TABLE library (
     city TEXT,
     contact_email TEXT,
     contact_phone TEXT,
+    payment_qr TEXT,               -- base64 data-URI of the library's UPI payment QR
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP
 );
 
@@ -63,6 +64,7 @@ CREATE TABLE members (
     google_sub TEXT,               -- Google account id ("sub" claim) for OAuth logins
     avatar_url TEXT,               -- profile picture from Google
     approval_status TEXT NOT NULL DEFAULT 'Approved', -- Pending / Approved / Rejected (self-signups start Pending)
+    onboarded_prefs INTEGER DEFAULT 0, -- 1 once the member has picked favourite genres/authors
     created_at DATETIME,
     last_login DATETIME
 );
@@ -174,7 +176,38 @@ INSERT INTO library_settings (key, value, description) VALUES
     ('damage_fine_poor', '150', 'Fine in rupees when book is returned in Poor condition'),
     ('max_renewals', '2', 'Maximum times a member can renew a book online before returning it'),
     ('overdue_suspend_days', '40', 'Days overdue after which a member is automatically suspended'),
-    ('reservation_hold_days', '3', 'Days a returned copy is held for the next reserver before the reservation expires');
+    ('reservation_hold_days', '3', 'Days a returned copy is held for the next reserver before the reservation expires'),
+    ('membership_fee', '500', 'Membership fee in rupees per period'),
+    ('membership_period_days', '30', 'Length of one paid membership period in days');
+
+-- ── Paid membership ────────────────────────────────────────────────────────
+-- One row per membership payment attempt. A member pays the library's fee via
+-- the uploaded QR and submits their UPI reference; an admin manually verifies
+-- it before the membership activates. Also used for monthly renewals.
+CREATE TABLE membership_payments (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    member_id INTEGER NOT NULL REFERENCES members(id),
+    amount REAL NOT NULL,
+    upi_ref TEXT NOT NULL,
+    period_days INTEGER NOT NULL,
+    status TEXT NOT NULL DEFAULT 'Submitted',   -- Submitted / Verified / Rejected
+    submitted_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    verified_by INTEGER REFERENCES users(id),
+    verified_at DATETIME,
+    note TEXT
+);
+
+-- Favourite genres/authors a member picks during onboarding — seeds the
+-- recommendation engine before they have any borrowing history.
+CREATE TABLE member_preferences (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    member_id INTEGER NOT NULL REFERENCES members(id),
+    pref_type TEXT NOT NULL,                     -- 'category' | 'author'
+    category_id INTEGER REFERENCES categories(id),
+    author TEXT,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE(member_id, pref_type, category_id, author)
+);
 
 -- ── Wordplay (member mini-games) ───────────────────────────────────────────
 -- One row per member per game per day — the UNIQUE constraint enforces the
@@ -292,3 +325,8 @@ CREATE INDEX IF NOT EXISTS idx_game_coins_member   ON game_coins(member_id);
 CREATE INDEX IF NOT EXISTS idx_game_vouchers_member ON game_vouchers(member_id);
 CREATE INDEX IF NOT EXISTS idx_fine_waivers_member  ON fine_waivers(member_id);
 CREATE INDEX IF NOT EXISTS idx_fine_waivers_fine    ON fine_waivers(fine_id);
+
+-- paid membership + preferences
+CREATE INDEX IF NOT EXISTS idx_mpay_member_status ON membership_payments(member_id, status);
+CREATE INDEX IF NOT EXISTS idx_mpay_status        ON membership_payments(status);
+CREATE INDEX IF NOT EXISTS idx_member_prefs_member ON member_preferences(member_id);

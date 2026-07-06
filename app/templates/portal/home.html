@@ -236,6 +236,49 @@
   </div>
 </div>
 
+<!-- ── One-time reading-preferences onboarding ─────────────────────── -->
+<style>
+  .pref-panel { background:#fff; border-radius:18px; width:100%; max-width:560px; padding:2rem; box-shadow:0 30px 80px rgba(0,0,0,0.25); max-height:88vh; overflow-y:auto; }
+  .pref-panel h2 { font-size:1.5rem; margin-bottom:0.3rem; }
+  .pref-panel .p-sub { color:#a3a3a3; font-size:0.92rem; margin-bottom:1.5rem; }
+  .pref-label { font-size:0.72rem; text-transform:uppercase; letter-spacing:0.08em; color:#22c55e; font-weight:700; margin:1.2rem 0 0.7rem; }
+  .chip-wrap { display:flex; flex-wrap:wrap; gap:0.5rem; }
+  .chip { padding:0.45rem 0.9rem; border:1px solid #e5e3de; border-radius:999px; font-size:0.88rem; cursor:pointer; user-select:none; transition:all .15s; background:#fff; color:#444; }
+  .chip:hover { border-color:#111; }
+  .chip.on { background:#111; color:#fff; border-color:#111; }
+  .pref-authors-in { width:100%; padding:0.6rem 0.85rem; border:1px solid #e5e3de; font-size:0.95rem; background:#fbfaf8; }
+  .author-tags { display:flex; flex-wrap:wrap; gap:0.4rem; margin-top:0.6rem; }
+  .author-tag { display:inline-flex; align-items:center; gap:0.4rem; padding:0.3rem 0.7rem; background:#f4f4f4; border-radius:999px; font-size:0.85rem; }
+  .author-tag b { font-weight:600; }
+  .author-tag .x { cursor:pointer; color:#999; font-weight:700; }
+  .author-sugg { border:1px solid #eee; border-radius:10px; margin-top:0.35rem; max-height:170px; overflow-y:auto; display:none; }
+  .author-sugg div { padding:0.5rem 0.8rem; font-size:0.9rem; cursor:pointer; }
+  .author-sugg div:hover { background:#f6f6f6; }
+  .pref-actions { display:flex; gap:0.75rem; margin-top:1.8rem; }
+  .pref-actions button { flex:1; padding:0.75rem; border-radius:999px !important; font-size:0.95rem; font-weight:600; cursor:pointer; border:none; }
+  .pref-save { background:#111; color:#fff; }
+  .pref-skip { background:#fff; color:#8a8a8a; border:1px solid #e5e3de !important; }
+</style>
+<div class="modal-overlay hidden" id="pref-overlay">
+  <div class="pref-panel">
+    <h2>Welcome! Let's tune your recommendations 📚</h2>
+    <p class="p-sub">Pick a few favourites and we'll line up books you'll actually want. You can change these anytime.</p>
+
+    <div class="pref-label">Favourite genres</div>
+    <div class="chip-wrap" id="pref-genres"></div>
+
+    <div class="pref-label">Favourite authors <span style="text-transform:none;letter-spacing:0;color:#c0c0c0;font-weight:500;">(optional)</span></div>
+    <input class="pref-authors-in" id="pref-author-input" placeholder="Start typing an author's name…" autocomplete="off" />
+    <div class="author-sugg" id="pref-author-sugg"></div>
+    <div class="author-tags" id="pref-author-tags"></div>
+
+    <div class="pref-actions">
+      <button class="pref-skip" onclick="closePrefs()">Skip for now</button>
+      <button class="pref-save" id="pref-save-btn" onclick="savePrefs()">Save preferences</button>
+    </div>
+  </div>
+</div>
+
 {% endblock %}
 
 {% block scripts %}
@@ -463,10 +506,89 @@ function renderWishlist() {
   });
 }
 
+// ── Reading-preferences onboarding (one-time) ─────────────────────────
+const _pickedGenres = new Set();
+const _pickedAuthors = new Set();
+
+async function maybeShowPrefs() {
+  let prefs;
+  try { prefs = await papi('/api/preferences'); } catch (e) { return; }
+  if (prefs.onboarded) return;   // already done — never nag again
+  try {
+    const cats = await papi('/api/onboarding-categories');
+    const wrap = document.getElementById('pref-genres');
+    wrap.innerHTML = cats.map(c =>
+      `<div class="chip" data-id="${c.id}" onclick="toggleGenre(this)">${esc(c.name)}</div>`).join('');
+  } catch (e) {}
+  document.getElementById('pref-overlay').classList.remove('hidden');
+}
+
+function toggleGenre(el) {
+  const id = Number(el.dataset.id);
+  if (_pickedGenres.has(id)) { _pickedGenres.delete(id); el.classList.remove('on'); }
+  else { _pickedGenres.add(id); el.classList.add('on'); }
+}
+
+// Author autocomplete
+let _authTimer = null;
+const _authInput = document.getElementById('pref-author-input');
+const _authSugg = document.getElementById('pref-author-sugg');
+_authInput.addEventListener('input', () => {
+  clearTimeout(_authTimer);
+  const q = _authInput.value.trim();
+  if (q.length < 2) { _authSugg.style.display = 'none'; return; }
+  _authTimer = setTimeout(async () => {
+    let list = [];
+    try { list = await papi('/api/authors?q=' + encodeURIComponent(q)); } catch (e) {}
+    list = list.filter(a => !_pickedAuthors.has(a)).slice(0, 8);
+    if (!list.length) { _authSugg.style.display = 'none'; return; }
+    _authSugg.innerHTML = list.map(a => `<div onclick="addAuthor('${escAttr(a).replace(/'/g,"\\'")}')">${esc(a)}</div>`).join('');
+    _authSugg.style.display = '';
+  }, 200);
+});
+
+function addAuthor(name) {
+  _pickedAuthors.add(name);
+  _authInput.value = '';
+  _authSugg.style.display = 'none';
+  renderAuthorTags();
+}
+function removeAuthor(name) { _pickedAuthors.delete(name); renderAuthorTags(); }
+function renderAuthorTags() {
+  document.getElementById('pref-author-tags').innerHTML =
+    [..._pickedAuthors].map(a =>
+      `<span class="author-tag"><b>${esc(a)}</b><span class="x" onclick="removeAuthor('${escAttr(a).replace(/'/g,"\\'")}')">×</span></span>`).join('');
+}
+
+async function savePrefs() {
+  const btn = document.getElementById('pref-save-btn');
+  btn.textContent = 'Saving…'; btn.disabled = true;
+  try {
+    await papi('/api/preferences', { method: 'POST', body: JSON.stringify({
+      category_ids: [..._pickedGenres], authors: [..._pickedAuthors]
+    })});
+    closePrefs();
+    showToast('Preferences saved — enjoy your reads!');
+    loadRecommendation();  // refresh the nudge with the new taste profile
+  } catch (e) {
+    showToast(e.message, 'error');
+    btn.textContent = 'Save preferences'; btn.disabled = false;
+  }
+}
+
+function closePrefs() {
+  document.getElementById('pref-overlay').classList.add('hidden');
+  // Mark onboarded even on skip so it doesn't reappear every visit.
+  papi('/api/preferences', { method: 'POST', body: JSON.stringify({
+    category_ids: [..._pickedGenres], authors: [..._pickedAuthors]
+  })}).catch(() => {});
+}
+
 // ── Helpers ───────────────────────────────────────────────────────────
 function esc(s) { return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
 function escAttr(s) { return String(s||'').replace(/"/g,'&quot;'); }
 
 loadHome();
+maybeShowPrefs();
 </script>
 {% endblock %}

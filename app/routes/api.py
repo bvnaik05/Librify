@@ -12,6 +12,7 @@ import urllib.request
 import json as _json
 import re
 import os
+import base64
 import tempfile
 
 # ── Category classifier (mirrors fix_categories.py) ─────────────
@@ -629,35 +630,84 @@ def get_members():
 @api_bp.route('/members/pending')
 @api_login_required
 def get_pending_members():
-    """The approval queue — self-service signups waiting to be let in."""
-    rows = member_repository.get_pending_members()
+    """The verification queue — members who have paid and submitted a UPI
+    reference, awaiting manual payment verification."""
+    from app.services import membership_service
+    rows = membership_service.pending_payments()
     return jsonify([dict(r) for r in rows])
 
 
-@api_bp.route('/members/<int:member_id>/approve', methods=['POST'])
+@api_bp.route('/members/<int:member_id>/verify-payment', methods=['POST'])
 @api_login_required
-def approve_member(member_id):
-    m = member_repository.get_member_by_id(member_id)
-    if not m:
-        return jsonify({'error': 'Member not found'}), 404
-    if not member_repository.set_approval_status(member_id, 'Approved'):
-        return jsonify({'error': 'Member is not pending approval'}), 400
-    user_repository.log_action(_uid(), 'APPROVE_MEMBER', 'member', member_id,
-                               f"Approved {m['first_name']} {m['last_name']}")
-    return jsonify({'message': 'Member approved'})
+def verify_member_payment(member_id):
+    """Approve: confirm the payment was received, activating the membership."""
+    from app.services import membership_service
+    data = request.get_json() or {}
+    try:
+        result = membership_service.verify_payment(
+            member_id, _uid(), approve=True, note=data.get('note'))
+        return jsonify({'message': 'Payment verified — membership activated', **result})
+    except membership_service.MembershipError as e:
+        return jsonify({'error': str(e)}), e.status
 
 
 @api_bp.route('/members/<int:member_id>/reject', methods=['POST'])
 @api_login_required
 def reject_member(member_id):
-    m = member_repository.get_member_by_id(member_id)
-    if not m:
-        return jsonify({'error': 'Member not found'}), 404
-    if not member_repository.set_approval_status(member_id, 'Rejected'):
-        return jsonify({'error': 'Member is not pending approval'}), 400
-    user_repository.log_action(_uid(), 'REJECT_MEMBER', 'member', member_id,
-                               f"Rejected {m['first_name']} {m['last_name']}")
-    return jsonify({'message': 'Member request declined'})
+    """Decline the pending payment; the member stays Pending and can retry with a
+    corrected reference."""
+    from app.services import membership_service
+    data = request.get_json() or {}
+    try:
+        membership_service.verify_payment(member_id, _uid(), approve=False, note=data.get('note'))
+        return jsonify({'message': 'Payment declined'})
+    except membership_service.MembershipError as e:
+        return jsonify({'error': str(e)}), e.status
+
+
+_QR_ALLOWED_MIME = {'image/png': 'png', 'image/jpeg': 'jpeg', 'image/webp': 'webp'}
+_QR_MAX_UPLOAD_BYTES = 1_500_000
+
+
+@api_bp.route('/library/payment-settings', methods=['GET'])
+@api_login_required
+def get_payment_settings():
+    """Current fee / period / QR — prefills the onboarding step and settings."""
+    from app.services import library_service
+    return jsonify(library_service.get_payment_config())
+
+
+@api_bp.route('/library/payment-settings', methods=['POST'])
+@admin_required
+def update_payment_settings():
+    """Set the payment QR (uploaded image) and/or membership fee & period.
+    Accepts multipart (field `qr` = image file, `fee`, `period`) so the same
+    endpoint serves first-run onboarding and later edits."""
+    from app.services import library_service
+    qr_data_uri = None
+    file = request.files.get('qr')
+    if file and file.filename:
+        mime = (file.mimetype or '').lower()
+        if mime not in _QR_ALLOWED_MIME:
+            return jsonify({'error': 'Please upload a PNG, JPG or WebP image'}), 400
+        raw = file.read()
+        if len(raw) > _QR_MAX_UPLOAD_BYTES:
+            return jsonify({'error': 'Image too large — keep it under 1.5 MB'}), 400
+        qr_data_uri = f'data:{mime};base64,' + base64.b64encode(raw).decode('ascii')
+
+    fee = request.form.get('fee')
+    period = request.form.get('period') or request.form.get('period_days')
+    try:
+        cfg = library_service.update_payment_settings(
+            qr_data_uri=qr_data_uri,
+            fee=fee if fee not in (None, '') else None,
+            period_days=period if period not in (None, '') else None,
+        )
+    except library_service.SetupError as e:
+        return jsonify({'error': str(e)}), e.status
+    user_repository.log_action(_uid(), 'UPDATE_PAYMENT_SETTINGS', 'library', None,
+                               f"fee={cfg['fee']} period={cfg['period_days']} qr={'set' if cfg['payment_qr'] else 'unset'}")
+    return jsonify(cfg)
 
 
 @api_bp.route('/members', methods=['POST'])

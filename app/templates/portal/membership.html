@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Complete your membership · Librify</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
+  <style>
+    :root { --ink:#0a0a0a; --ink-soft:#6b6b6b; --muted:#a3a3a3; --line:#ececec; --accent:#22c55e; --ease:cubic-bezier(0.16,1,0.3,1); }
+    html { zoom:0.95; filter:saturate(0.92); }
+    *, *::before, *::after { box-sizing:border-box; margin:0; padding:0; font-family:'Inter',system-ui,-apple-system,sans-serif; }
+    body { background:#fff; color:var(--ink); min-height:100vh; display:flex; align-items:center; justify-content:center; padding:1.5rem;
+      background-image:radial-gradient(46rem 26rem at 50% -8rem, rgba(34,197,94,0.07), transparent 60%); }
+    .shell { width:100%; max-width:480px; }
+    .brand { display:flex; align-items:center; justify-content:center; gap:0.55rem; margin-bottom:1.3rem; font-size:1.4rem; font-weight:800; letter-spacing:-0.03em; }
+    .brand .mark { width:30px; height:30px; border-radius:9px; background:var(--ink); color:#fff; display:flex; align-items:center; justify-content:center; font-size:1rem; font-weight:800; }
+    .box { background:#fff; border:1px solid var(--line); border-radius:18px; padding:2rem; box-shadow:0 24px 60px rgba(16,16,16,0.06); opacity:0; animation:fadeUp .6s var(--ease) .05s forwards; }
+    @keyframes fadeUp { from { opacity:0; transform:translateY(16px);} to { opacity:1; transform:none;} }
+    h1 { font-size:1.5rem; font-weight:800; letter-spacing:-0.03em; margin-bottom:0.25rem; }
+    .sub { font-size:0.92rem; color:var(--muted); margin-bottom:1.4rem; }
+    label { display:block; font-size:0.8rem; color:var(--muted); margin-bottom:0.3rem; letter-spacing:0.02em; }
+    input { width:100%; padding:0.65rem 0.85rem; border:1px solid var(--line); border-radius:10px; font-size:1rem; color:var(--ink); background:#fbfaf8; outline:none; transition:border-color .2s, box-shadow .2s; margin-bottom:1rem; }
+    input:focus { border-color:var(--ink); background:#fff; box-shadow:0 0 0 3px rgba(10,10,10,0.06); }
+    .fee-row { display:flex; align-items:baseline; justify-content:center; gap:0.4rem; margin:0.3rem 0 1.2rem; }
+    .fee-amt { font-size:2.4rem; font-weight:800; letter-spacing:-0.03em; }
+    .fee-per { font-size:0.9rem; color:var(--ink-soft); }
+    .qr-wrap { text-align:center; margin:0 0 1.2rem; }
+    .qr-wrap img { max-width:220px; max-height:220px; border:1px solid var(--line); border-radius:14px; padding:10px; background:#fff; }
+    .qr-missing { font-size:0.86rem; color:var(--ink-soft); background:#fbfaf8; border:1px dashed var(--line); border-radius:12px; padding:1rem; margin-bottom:1.2rem; }
+    .steps { font-size:0.88rem; color:var(--ink-soft); line-height:1.7; margin:0 0 1.3rem; padding-left:1.1rem; }
+    button.primary { width:100%; padding:0.78rem; background:var(--ink); color:#fff; border:none; border-radius:999px; font-size:1rem; font-weight:600; cursor:pointer; transition:transform .25s var(--ease), box-shadow .25s var(--ease), opacity .2s; }
+    button.primary:hover { transform:translateY(-2px); box-shadow:0 10px 22px rgba(10,10,10,0.18); }
+    button.primary:disabled { opacity:0.55; cursor:wait; transform:none; box-shadow:none; }
+    .error { background:#fdf2f2; color:#7f1d1d; border:1px solid #f3d3d3; border-radius:10px; padding:0.55rem 0.8rem; font-size:0.9rem; margin-bottom:1rem; display:none; }
+    .error.show { display:block; }
+    .foot { text-align:center; margin-top:1.1rem; font-size:0.85rem; color:var(--muted); }
+    .foot a { color:var(--ink-soft); text-decoration:none; border-bottom:1px solid var(--line); cursor:pointer; }
+    .state-icon { font-size:2.4rem; text-align:center; margin-bottom:0.6rem; }
+    .center { text-align:center; }
+    .divider { height:1px; background:var(--line); margin:1.3rem 0; }
+    .section-label { font-size:0.72rem; text-transform:uppercase; letter-spacing:0.08em; color:var(--accent); font-weight:700; margin:0 0 0.7rem; }
+    .muted-note { font-size:0.82rem; color:var(--muted); margin-top:0.2rem; }
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <div class="brand"><span class="mark">L</span>Librify</div>
+
+    <div class="box center" id="loading">
+      <p class="sub" style="margin:0; text-align:center;">Loading…</p>
+    </div>
+
+    <!-- Awaiting payment -->
+    <div class="box" id="pay-box" style="display:none;">
+      <h1 id="pay-title">Activate your membership</h1>
+      <p class="sub" id="pay-sub">Scan the QR to pay, then enter your payment reference so the library can verify it.</p>
+
+      <div class="fee-row"><span class="fee-amt" id="fee-amt">₹—</span><span class="fee-per" id="fee-per">/ month</span></div>
+
+      <div class="qr-wrap" id="qr-wrap"></div>
+
+      <ol class="steps">
+        <li>Scan the QR above with any UPI app (GPay, PhonePe, Paytm…).</li>
+        <li>Pay the membership fee shown.</li>
+        <li>Copy the UPI reference / transaction ID and paste it below.</li>
+      </ol>
+
+      <div class="divider"></div>
+
+      <div id="pay-error" class="error"></div>
+      <form id="pay-form">
+        <div class="section-label">Confirm your payment</div>
+        <label>UPI reference / transaction ID *</label>
+        <input id="upi-ref" placeholder="e.g. 4517 8823 9021" required />
+        <button type="submit" class="primary" id="pay-submit">I've paid — submit for verification</button>
+        <p class="muted-note">The library checks incoming payments manually. You'll get access as soon as it's confirmed.</p>
+      </form>
+    </div>
+
+    <!-- Awaiting verification -->
+    <div class="box center" id="waiting-box" style="display:none;">
+      <div class="state-icon">⏳</div>
+      <h1>Payment submitted</h1>
+      <p class="sub">Thanks! We've sent your payment reference to the library. Your membership activates as soon as a librarian verifies it — usually shortly.</p>
+      <button class="primary" onclick="load()">Check status</button>
+    </div>
+
+    <!-- Rejected -->
+    <div class="box center" id="rejected-box" style="display:none;">
+      <div class="state-icon">⚠️</div>
+      <h1>Payment not verified</h1>
+      <p class="sub">The library couldn't confirm your last payment. Please double-check the reference and try again, or contact the library.</p>
+      <button class="primary" onclick="showPay()">Try again</button>
+    </div>
+
+    <p class="foot">Signed in as <span id="who">—</span> · <a onclick="logout()">Sign out</a></p>
+  </div>
+
+  <script>
+    let CFG = null;
+
+    async function papi(path, opts={}) {
+      const res = await fetch('/portal' + path, { headers: { 'Content-Type': 'application/json' }, ...opts });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Request failed');
+      return data;
+    }
+
+    function hideAll() {
+      ['loading','pay-box','waiting-box','rejected-box'].forEach(id => document.getElementById(id).style.display = 'none');
+    }
+
+    function renderPay() {
+      hideAll();
+      document.getElementById('fee-amt').textContent = '₹' + Math.round(CFG.fee);
+      const days = CFG.period_days;
+      document.getElementById('fee-per').textContent = days === 30 ? '/ month' : `/ ${days} days`;
+      const wrap = document.getElementById('qr-wrap');
+      if (CFG.payment_qr) {
+        wrap.innerHTML = `<img src="${CFG.payment_qr}" alt="Payment QR" />`;
+      } else {
+        wrap.innerHTML = `<div class="qr-missing">The library hasn't uploaded a payment QR yet. Please pay at the desk, then submit your reference below.</div>`;
+      }
+      document.getElementById('pay-box').style.display = '';
+    }
+
+    function showPay() { renderPay(); }
+
+    function render(state) {
+      hideAll();
+      if (state === 'active') { window.location = '/portal/home'; return; }
+      if (state === 'awaiting_verification') { document.getElementById('waiting-box').style.display = ''; return; }
+      if (state === 'rejected') { document.getElementById('rejected-box').style.display = ''; return; }
+      renderPay(); // awaiting_payment | expired
+    }
+
+    async function load() {
+      hideAll();
+      document.getElementById('loading').style.display = '';
+      try {
+        CFG = await papi('/api/membership');
+        document.getElementById('who').textContent = CFG.member_name || CFG.library_name || 'member';
+        render(CFG.state);
+      } catch (e) {
+        document.getElementById('loading').innerHTML = '<p class="sub" style="text-align:center;margin:0;">Could not load. <a onclick="load()" style="cursor:pointer;text-decoration:underline;">Retry</a></p>';
+      }
+    }
+
+    document.getElementById('pay-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const btn = document.getElementById('pay-submit');
+      const err = document.getElementById('pay-error');
+      err.classList.remove('show');
+      const ref = document.getElementById('upi-ref').value.trim();
+      btn.textContent = 'Submitting…'; btn.disabled = true;
+      try {
+        await papi('/api/membership/pay', { method: 'POST', body: JSON.stringify({ upi_ref: ref }) });
+        await load();
+      } catch (ex) {
+        err.textContent = ex.message; err.classList.add('show');
+        btn.textContent = "I've paid — submit for verification"; btn.disabled = false;
+      }
+    });
+
+    async function logout() {
+      await fetch('/portal/auth/logout', { method: 'POST' });
+      window.location = '/portal/login';
+    }
+
+    load();
+  </script>
+</body>
+</html>

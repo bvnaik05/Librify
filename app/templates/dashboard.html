@@ -25,10 +25,10 @@
   <div style="display:flex;align-items:center;justify-content:space-between;padding:0.85rem 1.1rem;border-bottom:1px solid #efe6c8;">
     <div style="display:flex;align-items:center;gap:0.55rem;">
       <span style="font-size:1.1rem;">🔔</span>
-      <b style="color:#7a5c00;font-size:0.95rem;">Members awaiting approval</b>
+      <b style="color:#7a5c00;font-size:0.95rem;">Membership payments to verify</b>
       <span id="approvals-count" style="background:#e0b84a;color:#fff;font-size:0.72rem;font-weight:700;padding:0.1rem 0.5rem;border-radius:999px;">0</span>
     </div>
-    <span style="font-size:0.75rem;color:#a08a4a;">Approve to let them sign in</span>
+    <span style="font-size:0.75rem;color:#a08a4a;">Confirm the payment landed, then activate</span>
   </div>
   <div id="approvals-list"></div>
 </div>
@@ -502,14 +502,19 @@ async function loadPending() {
   if (!pending.length) { box.style.display = 'none'; return; }
   box.style.display = '';
   const esc = s => String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+  const when = s => { const d = new Date((s||'').replace(' ','T') + (/(Z|[+-]\d\d:?\d\d)$/.test(s||'')?'':'Z')); return isNaN(d) ? '' : d.toLocaleString('en-GB',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}); };
   list.innerHTML = pending.map(m => `
-    <div class="appr-row" id="appr-${m.id}">
+    <div class="appr-row" id="appr-${m.member_id}">
       <div class="appr-info">
         <b>${esc(m.first_name)} ${esc(m.last_name)}</b>
         <span>· ${esc(m.email || m.member_code)}</span>
+        <div style="margin-top:0.2rem;color:#7a5c00;font-size:0.82rem;">
+          Paid <b>₹${Math.round(m.amount)}</b> · UPI ref <code style="background:#f5edd2;padding:0.05rem 0.35rem;border-radius:4px;">${esc(m.upi_ref)}</code>
+          ${m.submitted_at ? `· <span style="color:#a08a4a;">${when(m.submitted_at)}</span>` : ''}
+        </div>
       </div>
-      <button class="appr-btn appr-approve" onclick="decideMember(${m.id},'approve')">Approve</button>
-      <button class="appr-btn appr-reject" onclick="decideMember(${m.id},'reject')">Reject</button>
+      <button class="appr-btn appr-approve" onclick="decideMember(${m.member_id},'verify-payment')">Verify &amp; approve</button>
+      <button class="appr-btn appr-reject" onclick="decideMember(${m.member_id},'reject')">Reject</button>
     </div>`).join('');
 }
 

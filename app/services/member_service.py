@@ -48,4 +48,56 @@ def add_member(data):
 def get_member_history(member_id):
     return member_repository.get_member_history(member_id)
 
+
+# ── Reading preferences (onboarding) ────────────────────────────────────────
+# Favourite genres/authors captured once after activation. They seed the
+# recommendation engine before the member has any borrowing history.
+
+def get_preferences(member_id):
+    db = get_db()
+    cats = db.execute(
+        "SELECT category_id FROM member_preferences "
+        "WHERE member_id = ? AND pref_type = 'category' AND category_id IS NOT NULL",
+        (member_id,)
+    ).fetchall()
+    authors = db.execute(
+        "SELECT author FROM member_preferences "
+        "WHERE member_id = ? AND pref_type = 'author' AND author IS NOT NULL",
+        (member_id,)
+    ).fetchall()
+    return {
+        'category_ids': [r['category_id'] for r in cats],
+        'authors': [r['author'] for r in authors],
+    }
+
+
+def save_preferences(member_id, category_ids=None, authors=None):
+    """Replace a member's preferences and mark them onboarded. Idempotent — safe
+    to call again if they revisit the step."""
+    db = get_db()
+    category_ids = category_ids or []
+    authors = [a.strip() for a in (authors or []) if a and a.strip()]
+
+    db.execute('DELETE FROM member_preferences WHERE member_id = ?', (member_id,))
+    for cid in category_ids:
+        try:
+            cid = int(cid)
+        except (TypeError, ValueError):
+            continue
+        db.execute(
+            "INSERT OR IGNORE INTO member_preferences (member_id, pref_type, category_id) "
+            "VALUES (?, 'category', ?)",
+            (member_id, cid)
+        )
+    for author in authors:
+        db.execute(
+            "INSERT OR IGNORE INTO member_preferences (member_id, pref_type, author) "
+            "VALUES (?, 'author', ?)",
+            (member_id, author)
+        )
+    db.execute('UPDATE members SET onboarded_prefs = 1 WHERE id = ?', (member_id,))
+    db.commit()
+    return get_preferences(member_id)
+
+
 # Reservations are handled by app/services/reservation_service.py.

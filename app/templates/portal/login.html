@@ -193,7 +193,7 @@
             <div class="google-note">Google Sign-In appears here once <b>GOOGLE_CLIENT_ID</b> is configured.</div>
           {% endif %}
         </div>
-        <p class="keep">Enter your library's code above (also needed for Google). A librarian approves new members before first sign-in.</p>
+        <p class="keep">Enter your library's code above (also needed for Google). After signing up you'll pay the membership fee and a librarian verifies it before your first sign-in.</p>
       </div>
     </div>
 
@@ -241,8 +241,13 @@
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Something went wrong, please try again');
-      // New members await approval — show the confirmation instead of redirecting.
-      if (data.pending) { showPending(data.message); return; }
+      // Members whose membership isn't active yet (just signed up, awaiting
+      // payment or verification) go to the membership screen to pay; active
+      // members continue into the portal.
+      if (data.membership_state && data.membership_state !== 'active') {
+        location.href = '/portal/membership';
+        return;
+      }
       // Only ever redirect within the site
       location.href = nextUrl.startsWith('/') && !nextUrl.startsWith('//') ? nextUrl : '/portal/home';
     }
