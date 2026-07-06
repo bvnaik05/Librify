@@ -77,7 +77,7 @@ def get_recommendation(member_id, explore_ratio=EXPLORE_RATIO):
     # popularity = lifetime issue count, used to rank exploration picks and to
     # break ties among equally-relevant exploitation picks.
     candidates = db.execute('''
-        SELECT b.id, b.title, b.author, b.category_id,
+        SELECT b.id, b.title, b.author, b.category_id, b.isbn, b.cover_id,
                cat.name AS category_name, b.available_copies,
                (SELECT COUNT(*) FROM book_issues bi2
                   JOIN copies c2 ON bi2.copy_id = c2.id
@@ -127,6 +127,8 @@ def get_recommendation(member_id, explore_ratio=EXPLORE_RATIO):
         'author': pick['author'],
         'category_name': pick['category_name'],
         'available_copies': pick['available_copies'],
+        'isbn': pick['isbn'],
+        'cover_id': pick['cover_id'],
         'mode': mode,
         'reason': _reason(pick, mode),
     }

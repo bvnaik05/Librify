@@ -35,6 +35,7 @@ CREATE TABLE books (
     publisher_id INTEGER REFERENCES publishers(id),
     category_id INTEGER REFERENCES categories(id),
     edition TEXT,
+    cover_id INTEGER,              -- Open Library cover id (covers.openlibrary.org/b/id/{cover_id})
     total_copies INTEGER DEFAULT 0,
     available_copies INTEGER DEFAULT 0
 );
