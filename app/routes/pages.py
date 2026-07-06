@@ -32,9 +32,12 @@ def index():
 def setup():
     # First-run wizard. Once the library exists there's nothing to set up.
     from app.services import library_service
+    from flask import current_app
     if library_service.is_configured():
         return redirect(url_for('pages.login'))
-    return render_template('setup.html')
+    # When Razorpay is configured, membership fees are collected online, so the
+    # QR upload becomes optional (a nice-to-have fallback).
+    return render_template('setup.html', razorpay_enabled=current_app.config.get('RAZORPAY_ENABLED', False))
 
 
 @pages_bp.route('/login')

@@ -7,6 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
+  <script src="https://checkout.razorpay.com/v1/checkout.js"></script>
   <style>
     :root { --ink:#0a0a0a; --ink-soft:#6b6b6b; --muted:#a3a3a3; --line:#ececec; --accent:#22c55e; --ease:cubic-bezier(0.16,1,0.3,1); }
     html { zoom:0.95; filter:saturate(0.92); }
@@ -59,24 +60,31 @@
 
       <div class="fee-row"><span class="fee-amt" id="fee-amt">₹—</span><span class="fee-per" id="fee-per">/ month</span></div>
 
-      <div class="qr-wrap" id="qr-wrap"></div>
-
-      <ol class="steps">
-        <li>Scan the QR above with any UPI app (GPay, PhonePe, Paytm…).</li>
-        <li>Pay the membership fee shown.</li>
-        <li>Copy the UPI reference / transaction ID and paste it below.</li>
-      </ol>
-
-      <div class="divider"></div>
-
       <div id="pay-error" class="error"></div>
-      <form id="pay-form">
-        <div class="section-label">Confirm your payment</div>
-        <label>UPI reference / transaction ID *</label>
-        <input id="upi-ref" placeholder="e.g. 4517 8823 9021" required />
-        <button type="submit" class="primary" id="pay-submit">I've paid — submit for verification</button>
-        <p class="muted-note">The library checks incoming payments manually. You'll get access as soon as it's confirmed.</p>
-      </form>
+
+      <!-- Razorpay path (instant, auto-verified) -->
+      <div id="rzp-section" style="display:none;">
+        <button type="button" class="primary" id="rzp-btn" onclick="payWithRazorpay()">Pay securely</button>
+        <p class="muted-note center">Pay by UPI, card or netbanking. Your membership activates the moment payment succeeds — no waiting.</p>
+      </div>
+
+      <!-- Manual QR fallback -->
+      <div id="manual-section" style="display:none;">
+        <div class="qr-wrap" id="qr-wrap"></div>
+        <ol class="steps">
+          <li>Scan the QR above with any UPI app (GPay, PhonePe, Paytm…).</li>
+          <li>Pay the membership fee shown.</li>
+          <li>Copy the UPI reference / transaction ID and paste it below.</li>
+        </ol>
+        <div class="divider"></div>
+        <form id="pay-form">
+          <div class="section-label">Confirm your payment</div>
+          <label>UPI reference / transaction ID *</label>
+          <input id="upi-ref" placeholder="e.g. 4517 8823 9021" />
+          <button type="submit" class="primary" id="pay-submit">I've paid — submit for verification</button>
+          <p class="muted-note">The library checks incoming payments manually. You'll get access as soon as it's confirmed.</p>
+        </form>
+      </div>
     </div>
 
     <!-- Awaiting verification -->
@@ -114,16 +122,75 @@
 
     function renderPay() {
       hideAll();
-      document.getElementById('fee-amt').textContent = '₹' + Math.round(CFG.fee);
+      const feeTxt = '₹' + Math.round(CFG.fee);
+      document.getElementById('fee-amt').textContent = feeTxt;
       const days = CFG.period_days;
       document.getElementById('fee-per').textContent = days === 30 ? '/ month' : `/ ${days} days`;
-      const wrap = document.getElementById('qr-wrap');
-      if (CFG.payment_qr) {
-        wrap.innerHTML = `<img src="${CFG.payment_qr}" alt="Payment QR" />`;
+
+      const rzp = document.getElementById('rzp-section');
+      const manual = document.getElementById('manual-section');
+      if (CFG.razorpay && window.Razorpay) {
+        // Instant, auto-verified path.
+        document.getElementById('rzp-btn').textContent = 'Pay ' + feeTxt + ' securely';
+        rzp.style.display = '';
+        manual.style.display = 'none';
       } else {
-        wrap.innerHTML = `<div class="qr-missing">The library hasn't uploaded a payment QR yet. Please pay at the desk, then submit your reference below.</div>`;
+        // QR + manual-reference fallback.
+        const wrap = document.getElementById('qr-wrap');
+        if (CFG.payment_qr) {
+          wrap.innerHTML = `<img src="${CFG.payment_qr}" alt="Payment QR" />`;
+        } else {
+          wrap.innerHTML = `<div class="qr-missing">The library hasn't uploaded a payment QR yet. Please pay at the desk, then submit your reference below.</div>`;
+        }
+        rzp.style.display = 'none';
+        manual.style.display = '';
       }
       document.getElementById('pay-box').style.display = '';
+    }
+
+    async function payWithRazorpay() {
+      const btn = document.getElementById('rzp-btn');
+      const err = document.getElementById('pay-error');
+      err.classList.remove('show');
+      btn.disabled = true; btn.textContent = 'Starting…';
+      let order;
+      try {
+        order = await papi('/api/membership/razorpay/order', { method: 'POST' });
+      } catch (e) {
+        err.textContent = e.message; err.classList.add('show');
+        btn.disabled = false; btn.textContent = 'Pay ₹' + Math.round(CFG.fee) + ' securely';
+        return;
+      }
+      const rzp = new Razorpay({
+        key: order.key_id,
+        order_id: order.order_id,
+        amount: order.amount,
+        currency: order.currency,
+        name: CFG.library_name || 'Library membership',
+        description: 'Membership fee',
+        prefill: { name: order.name || '', email: order.email || '' },
+        theme: { color: '#0a0a0a' },
+        handler: async (resp) => {
+          try {
+            await papi('/api/membership/razorpay/verify', { method: 'POST', body: JSON.stringify({
+              razorpay_order_id: resp.razorpay_order_id,
+              razorpay_payment_id: resp.razorpay_payment_id,
+              razorpay_signature: resp.razorpay_signature,
+            })});
+            window.location = '/portal/home';
+          } catch (e) {
+            err.textContent = 'Payment received but activation failed: ' + e.message + '. Please contact the library.';
+            err.classList.add('show');
+          }
+        },
+        modal: { ondismiss: () => { btn.disabled = false; btn.textContent = 'Pay ₹' + Math.round(CFG.fee) + ' securely'; } },
+      });
+      rzp.on('payment.failed', (r) => {
+        err.textContent = (r.error && r.error.description) || 'Payment failed, please try again';
+        err.classList.add('show');
+        btn.disabled = false; btn.textContent = 'Pay ₹' + Math.round(CFG.fee) + ' securely';
+      });
+      rzp.open();
     }
 
     function showPay() { renderPay(); }

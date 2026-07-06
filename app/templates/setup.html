@@ -85,14 +85,19 @@
 
     <!-- Step 2: payment QR + membership fee -->
     <div class="box" id="payment-box" style="display:none;">
+      {% if razorpay_enabled %}
+      <h1>Set your membership fee</h1>
+      <p class="sub">Members pay this online via Razorpay — it's confirmed automatically, so there's nothing to verify by hand. A payment QR is optional as a backup.</p>
+      {% else %}
       <h1>Collect membership fees</h1>
       <p class="sub">Upload your UPI QR and set your fee. Members scan this to pay, then submit their payment reference for you to verify.</p>
+      {% endif %}
 
       <div id="pay-error" class="error"></div>
       <form id="payment-form">
-        <div class="section-label">Payment QR</div>
-        <label>Upload your UPI / payment QR *</label>
-        <input type="file" id="qr-file" accept="image/png,image/jpeg,image/webp" required />
+        <div class="section-label">Payment QR{% if razorpay_enabled %} (optional){% endif %}</div>
+        <label>Upload your UPI / payment QR{% if not razorpay_enabled %} *{% endif %}</label>
+        <input type="file" id="qr-file" accept="image/png,image/jpeg,image/webp" {% if not razorpay_enabled %}required{% endif %} />
         <div id="qr-preview" style="display:none; text-align:center; margin:0.4rem 0 1rem;">
           <img id="qr-img" alt="QR preview" style="max-width:180px; max-height:180px; border:1px solid var(--line); border-radius:12px; padding:6px; background:#fff;" />
         </div>
@@ -164,10 +169,12 @@
       const btn = document.getElementById('pay-submit');
       const err = document.getElementById('pay-error');
       err.classList.remove('show');
-      if (!qrFile.files[0]) { err.textContent = 'Please upload your payment QR'; err.classList.add('show'); return; }
+      if (qrFile.hasAttribute('required') && !qrFile.files[0]) {
+        err.textContent = 'Please upload your payment QR'; err.classList.add('show'); return;
+      }
       btn.textContent = 'Saving…'; btn.disabled = true;
       const fd = new FormData();
-      fd.append('qr', qrFile.files[0]);
+      if (qrFile.files[0]) fd.append('qr', qrFile.files[0]);
       fd.append('fee', document.getElementById('fee').value);
       fd.append('period', document.getElementById('period').value);
       try {

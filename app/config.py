@@ -71,5 +71,14 @@ class Config:
     # the login page hides the Google button when this is empty.
     GOOGLE_CLIENT_ID = os.environ.get('GOOGLE_CLIENT_ID', '')
 
+    # Razorpay (membership payments). When BOTH keys are set the member payment
+    # screen switches to Razorpay Checkout and the payment is confirmed
+    # automatically by verifying the callback signature — no manual admin
+    # verification. Leave empty to fall back to the QR + manual-verify flow.
+    # Get test/live keys at https://dashboard.razorpay.com/app/keys.
+    RAZORPAY_KEY_ID = os.environ.get('RAZORPAY_KEY_ID', '')
+    RAZORPAY_KEY_SECRET = os.environ.get('RAZORPAY_KEY_SECRET', '')
+    RAZORPAY_ENABLED = bool(RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET)
+
     # Static assets never change without a redeploy — let browsers cache them.
     SEND_FILE_MAX_AGE_DEFAULT = timedelta(days=7)

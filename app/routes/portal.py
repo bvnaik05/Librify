@@ -235,12 +235,41 @@ def api_membership():
 @api_member_required
 @limiter.limit('10 per hour')
 def api_membership_pay():
-    """Submit the UPI reference for manual verification."""
+    """Submit the UPI reference for manual verification (QR fallback path)."""
     from app.services import membership_service
     data = request.get_json() or {}
     try:
         return jsonify(membership_service.submit_payment(
             session['member_id'], data.get('upi_ref'))), 201
+    except membership_service.MembershipError as e:
+        return jsonify({'error': str(e)}), e.status
+
+
+@portal_bp.route('/api/membership/razorpay/order', methods=['POST'])
+@api_member_required
+@limiter.limit('20 per hour')
+def api_membership_rzp_order():
+    """Create a Razorpay order; returns the params to open Checkout."""
+    from app.services import membership_service
+    try:
+        return jsonify(membership_service.create_order(session['member_id'])), 201
+    except membership_service.MembershipError as e:
+        return jsonify({'error': str(e)}), e.status
+
+
+@portal_bp.route('/api/membership/razorpay/verify', methods=['POST'])
+@api_member_required
+def api_membership_rzp_verify():
+    """Verify the Checkout callback signature and activate the membership."""
+    from app.services import membership_service
+    data = request.get_json() or {}
+    try:
+        return jsonify(membership_service.confirm_razorpay(
+            session['member_id'],
+            data.get('razorpay_order_id'),
+            data.get('razorpay_payment_id'),
+            data.get('razorpay_signature'),
+        ))
     except membership_service.MembershipError as e:
         return jsonify({'error': str(e)}), e.status
 

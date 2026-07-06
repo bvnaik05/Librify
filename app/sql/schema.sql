@@ -188,11 +188,14 @@ CREATE TABLE membership_payments (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     member_id INTEGER NOT NULL REFERENCES members(id),
     amount REAL NOT NULL,
-    upi_ref TEXT NOT NULL,
+    upi_ref TEXT NOT NULL,                       -- UPI ref (manual) or Razorpay order/payment id
     period_days INTEGER NOT NULL,
-    status TEXT NOT NULL DEFAULT 'Submitted',   -- Submitted / Verified / Rejected
+    status TEXT NOT NULL DEFAULT 'Submitted',    -- Created (razorpay, unpaid) / Submitted (manual) / Verified / Rejected
+    provider TEXT NOT NULL DEFAULT 'manual',     -- manual | razorpay
+    razorpay_order_id TEXT,
+    razorpay_payment_id TEXT,
     submitted_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-    verified_by INTEGER REFERENCES users(id),
+    verified_by INTEGER REFERENCES users(id),    -- NULL for razorpay (auto-verified)
     verified_at DATETIME,
     note TEXT
 );
@@ -329,4 +332,5 @@ CREATE INDEX IF NOT EXISTS idx_fine_waivers_fine    ON fine_waivers(fine_id);
 -- paid membership + preferences
 CREATE INDEX IF NOT EXISTS idx_mpay_member_status ON membership_payments(member_id, status);
 CREATE INDEX IF NOT EXISTS idx_mpay_status        ON membership_payments(status);
+CREATE INDEX IF NOT EXISTS idx_mpay_rzp_order     ON membership_payments(razorpay_order_id);
 CREATE INDEX IF NOT EXISTS idx_member_prefs_member ON member_preferences(member_id);
