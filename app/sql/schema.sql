@@ -250,6 +250,22 @@ CREATE TABLE game_vouchers (
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP
 );
 
+-- Strands (daily word-hunt) completions — one immutable row per member per day.
+-- Backs the game's stats, reading streaks, daily rank and leaderboards. The
+-- daily coin + weekly points still flow through game_plays like the other games.
+CREATE TABLE strands_completions (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    member_id INTEGER NOT NULL REFERENCES members(id),
+    play_date DATE NOT NULL,
+    completed INTEGER NOT NULL DEFAULT 0,   -- 1 = every theme word found
+    words_found INTEGER NOT NULL DEFAULT 0,
+    total_words INTEGER NOT NULL DEFAULT 0,
+    hints_used INTEGER NOT NULL DEFAULT 0,
+    time_seconds INTEGER,                   -- solve time; NULL if abandoned
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE(member_id, play_date)
+);
+
 -- Audit trail of every rupee of waiver credit applied to a fine / at the desk.
 CREATE TABLE fine_waivers (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -338,3 +354,8 @@ CREATE INDEX IF NOT EXISTS idx_mpay_member_status ON membership_payments(member_
 CREATE INDEX IF NOT EXISTS idx_mpay_status        ON membership_payments(status);
 CREATE INDEX IF NOT EXISTS idx_mpay_rzp_order     ON membership_payments(razorpay_order_id);
 CREATE INDEX IF NOT EXISTS idx_member_prefs_member ON member_preferences(member_id);
+
+-- strands: per-member history + the fastest-today / streak leaderboards
+CREATE INDEX IF NOT EXISTS idx_strands_member ON strands_completions(member_id);
+CREATE INDEX IF NOT EXISTS idx_strands_date   ON strands_completions(play_date);
+CREATE INDEX IF NOT EXISTS idx_strands_leaderboard ON strands_completions(play_date, completed, time_seconds);

@@ -720,25 +720,46 @@ def api_wp_oddbook_submit():
 @portal_bp.route('/api/wordplay/strands')
 @membership_active_required
 def api_wp_strands():
-    from app.services import wordplay_service
+    """Today's puzzle (grid + every word's path for instant client validation),
+    whether the member already played, and their running stats."""
+    from app.services import strands_service, wordplay_service
     mid = session['member_id']
-    puzzle = wordplay_service.generate_strands(_wp_date())
+    puzzle = strands_service.public_puzzle(_wp_date())
     return jsonify({
-        **puzzle,
+        **(puzzle or {}),
         'already_played': wordplay_service.has_played(mid, 'strands') is not None,
-        'previous_score': wordplay_service.has_played(mid, 'strands'),
+        'stats': strands_service.member_stats(mid),
     })
 
 
 @portal_bp.route('/api/wordplay/strands', methods=['POST'])
 @membership_active_required
 def api_wp_strands_submit():
-    from app.services import wordplay_service
+    """Submit a finished (or abandoned) play: found words, solve time, hints
+    used. Scores it, awards the daily coin and records the completion."""
+    from app.services import strands_service
     data = request.get_json() or {}
-    found = data.get('found') or []
-    score, details = wordplay_service.score_strands(_wp_date(), found)
-    result = wordplay_service.record_play(session['member_id'], 'strands', score)
-    return jsonify({**result, 'details': details})
+    try:
+        return jsonify(strands_service.submit(
+            session['member_id'], _wp_date(),
+            data.get('found') or [], data.get('time_seconds'), data.get('hints_used')))
+    except ValueError as e:
+        return jsonify({'error': str(e)}), 400
+
+
+@portal_bp.route('/api/wordplay/strands/leaderboard')
+@membership_active_required
+def api_wp_strands_leaderboard():
+    """Fastest solve today, longest current streaks, most puzzles solved."""
+    from app.services import strands_service
+    return jsonify(strands_service.leaderboard(session['member_id'], _wp_date()))
+
+
+@portal_bp.route('/api/wordplay/strands/stats')
+@membership_active_required
+def api_wp_strands_stats():
+    from app.services import strands_service
+    return jsonify(strands_service.member_stats(session['member_id']))
 
 
 @portal_bp.route('/api/wordplay/redeem', methods=['POST'])

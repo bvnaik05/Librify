@@ -76,33 +76,91 @@
   .gp-progress { font-size:0.78rem; color:#aaa; }
   .gp-score { font-weight:700; color:#14231d; }
 
-  /* Odd Book */
-  .timer-track { height:6px; background:#eee; border-radius:999px; overflow:hidden; margin-bottom:1rem; }
-  .timer-fill { height:100%; background:#14231d; width:100%; transition:width .1s linear; }
-  .ob-q { font-size:0.9rem; color:#888; margin-bottom:0.9rem; text-align:center; }
-  .ob-options { display:grid; gap:0.6rem; }
-  .ob-opt { text-align:left; padding:0.8rem 1rem; border:1px solid #e5e3de; border-radius:12px; background:#fff;
-    cursor:pointer; font-size:0.9rem; }
-  .ob-opt b { display:block; color:#111; }
-  .ob-opt span { font-size:0.75rem; color:#aaa; }
-  .ob-opt.correct { background:#e7f6ee; border-color:#3fae74; }
-  .ob-opt.wrong { background:#fdeaea; border-color:#e06666; }
-  .ob-opt:disabled { cursor:default; }
+  /* ── Odd One Out (Kahoot-style literary trivia) ── */
+  .game-panel.ooo { max-width:480px; max-height:94vh; overflow-y:auto; }
 
-  /* Strands */
-  .st-theme { text-align:center; font-size:0.82rem; color:#888; margin-bottom:0.2rem; }
-  .st-theme b { color:#14231d; }
-  .st-found { text-align:center; font-size:0.78rem; color:#aaa; margin-bottom:0.9rem; }
-  .st-grid { display:grid; gap:5px; justify-content:center; margin-bottom:0.5rem; }
-  .st-cell { width:38px; height:38px; border-radius:9px; border:1px solid #e5e3de; background:#fff;
-    font-weight:700; color:#333; cursor:pointer; font-size:0.95rem; padding:0; transition:background .1s, transform .1s; }
-  .st-cell.sel { background:#f4d06f; border-color:#e0b84a; transform:scale(1.05); }
-  .st-cell.found { background:#cdeede; border-color:#8fd3b3; color:#14231d; }
-  .st-current { text-align:center; font-weight:700; letter-spacing:2px; color:#14231d; min-height:1.4rem; margin-bottom:0.6rem; }
-  .st-actions { display:flex; gap:0.5rem; justify-content:center; }
-  .st-actions button { padding:0.45rem 1rem; border-radius:999px; border:1px solid #e5e3de; background:#fff;
-    font-size:0.8rem; font-weight:600; cursor:pointer; }
-  .st-actions .primary { background:#111; color:#fff; border-color:#111; }
+  .ooo-top { display:flex; align-items:center; justify-content:space-between; gap:0.75rem; margin-bottom:0.9rem; }
+  .ooo-progress { font-size:0.82rem; color:#8a8a8a; font-weight:600; }
+  .ooo-progress b { color:#14231d; }
+  .ooo-diff { font-size:0.66rem; font-weight:700; text-transform:uppercase; letter-spacing:.06em; padding:0.28rem 0.65rem; border-radius:999px; }
+  .ooo-diff.d-easy   { background:#e7f6ee; color:#2f9e63; }
+  .ooo-diff.d-medium { background:#fdf4e3; color:#b9822b; }
+  .ooo-diff.d-hard   { background:#fdeaea; color:#c0453f; }
+
+  /* Circular countdown */
+  .ooo-timer { position:relative; width:56px; height:56px; flex:none; }
+  .ooo-timer svg { width:56px; height:56px; transform:rotate(-90deg); }
+  .ooo-timer .trk { fill:none; stroke:#ececec; stroke-width:5; }
+  .ooo-timer .bar { fill:none; stroke:#14231d; stroke-width:5; stroke-linecap:round; }
+  .ooo-timer .bar.warn   { stroke:#e0862f; }
+  .ooo-timer .bar.danger { stroke:#d24a4a; }
+  .ooo-timer-num { position:absolute; inset:0; display:flex; align-items:center; justify-content:center;
+    font-weight:800; font-size:1.05rem; color:#14231d; }
+  .ooo-timer-num.warn   { color:#e0862f; }
+  .ooo-timer-num.danger { color:#d24a4a; animation:oooPulse .55s ease-in-out infinite; }
+  @keyframes oooPulse { 0%,100% { transform:scale(1); } 50% { transform:scale(1.22); } }
+
+  /* Question card */
+  .ooo-card { background:linear-gradient(135deg,#14231d,#223c33); color:#fff; border-radius:16px;
+    padding:1.4rem 1.25rem; text-align:center; min-height:104px; display:flex; flex-direction:column;
+    justify-content:center; gap:0.45rem; box-shadow:0 12px 30px rgba(20,35,29,.20); animation:oooCardIn .35s var(--ease); }
+  @keyframes oooCardIn { from { opacity:0; transform:translateY(8px) scale(.98); } to { opacity:1; transform:none; } }
+  .ooo-topic { font-size:0.64rem; text-transform:uppercase; letter-spacing:.11em; color:#9fc0b4; font-weight:700; }
+  .ooo-question { font-size:1.12rem; font-weight:700; line-height:1.32; }
+
+  /* 2×2 answer grid */
+  .ooo-grid { display:grid; grid-template-columns:1fr 1fr; gap:0.7rem; margin:1rem 0 0.25rem; }
+  .ooo-opt { display:flex; align-items:center; gap:0.7rem; text-align:left; padding:0.95rem 0.9rem;
+    border-radius:14px; border:1.5px solid transparent; background:#f4f4f3; cursor:pointer; font-size:0.92rem;
+    color:#1a1a1a; font-weight:600; min-height:66px; line-height:1.25;
+    transition:transform .12s var(--ease), box-shadow .12s, background .2s, border-color .2s, opacity .25s; }
+  .ooo-opt:hover:not(:disabled) { transform:translateY(-2px); box-shadow:0 8px 18px rgba(0,0,0,.09); }
+  .ooo-opt:active:not(:disabled) { transform:translateY(0) scale(.97); }
+  .ooo-opt:disabled { cursor:default; }
+  .ooo-ic { width:30px; height:30px; flex:none; border-radius:9px; display:flex; align-items:center;
+    justify-content:center; font-size:0.85rem; color:#fff; }
+  .ooo-opt.a { background:#eef4f0; } .ooo-opt.a .ooo-ic { background:#3f7a5e; }
+  .ooo-opt.b { background:#eef1f6; } .ooo-opt.b .ooo-ic { background:#4a6274; }
+  .ooo-opt.c { background:#f7f2ea; } .ooo-opt.c .ooo-ic { background:#9a7b3f; }
+  .ooo-opt.d { background:#f7eef0; } .ooo-opt.d .ooo-ic { background:#9a5560; }
+  .ooo-opt.is-correct { background:#e7f6ee; border-color:#3fae74; color:#14231d; }
+  .ooo-opt.is-correct .ooo-ic { background:#2f9e63; }
+  .ooo-opt.is-wrong { background:#fdeaea; border-color:#e06666; color:#7f1d1d; animation:oooShake .4s var(--ease); }
+  .ooo-opt.is-wrong .ooo-ic { background:#d24a4a; }
+  .ooo-opt.is-muted { opacity:.4; }
+  @keyframes oooShake { 0%,100% { transform:translateX(0); } 25% { transform:translateX(-5px); } 75% { transform:translateX(5px); } }
+
+  /* Answer feedback */
+  .ooo-feedback { overflow:hidden; max-height:0; opacity:0; transition:max-height .3s var(--ease), opacity .3s, margin .3s; }
+  .ooo-feedback.show { max-height:280px; opacity:1; margin-top:0.85rem; }
+  .ooo-feedback .fb-head { font-weight:800; font-size:1.02rem; margin-bottom:0.35rem; }
+  .ooo-feedback.ok .fb-head { color:#2f9e63; }
+  .ooo-feedback.no .fb-head { color:#c0453f; }
+  .fb-ans { font-size:0.9rem; color:#111; margin-bottom:0.3rem; }
+  .fb-lbl { color:#999; font-size:0.68rem; text-transform:uppercase; letter-spacing:.07em; margin-right:0.4rem; }
+  .fb-exp { font-size:0.84rem; color:#5f5f5f; line-height:1.5; }
+  .ooo-livescore { text-align:center; margin-top:0.9rem; font-size:0.82rem; color:#8a8a8a; }
+  .ooo-livescore b { color:#14231d; font-size:1rem; }
+
+  /* End screen */
+  .ooo-end { text-align:center; padding:0.25rem 0.25rem 0.15rem; animation:oooCardIn .4s var(--ease); }
+  .ooo-ring-wrap { position:relative; width:130px; height:130px; margin:0.15rem auto 0.85rem; }
+  .ooo-ring-wrap svg { width:130px; height:130px; transform:rotate(-90deg); }
+  .ooo-ring-wrap .rtrk { fill:none; stroke:#eee; stroke-width:9; }
+  .ooo-ring-wrap .rbar { fill:none; stroke:#2f9e63; stroke-width:9; stroke-linecap:round;
+    transition:stroke-dashoffset 1.1s var(--ease); }
+  .ooo-ring-c { position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; }
+  .ooo-ring-pct { font-size:1.75rem; font-weight:800; color:#14231d; line-height:1; }
+  .ooo-ring-lbl { font-size:0.62rem; color:#999; text-transform:uppercase; letter-spacing:.09em; margin-top:0.2rem; }
+  .ooo-msg { font-size:1.2rem; font-weight:800; color:#14231d; margin-bottom:0.1rem; }
+  .ooo-final { font-size:0.8rem; color:#999; text-transform:uppercase; letter-spacing:.06em; margin-bottom:1rem; }
+  .ooo-final b { color:#14231d; font-size:1.5rem; display:block; letter-spacing:normal; text-transform:none; margin-top:0.1rem; }
+  .ooo-stats { display:grid; grid-template-columns:1fr 1fr 1fr; gap:1px; background:#ececec; border:1px solid #ececec;
+    border-radius:12px; overflow:hidden; margin-bottom:1rem; }
+  .ooo-stat { background:#fff; padding:0.7rem 0.35rem; }
+  .ooo-stat .v { font-size:1.05rem; font-weight:800; color:#14231d; }
+  .ooo-stat .l { font-size:0.6rem; color:#999; text-transform:uppercase; letter-spacing:.05em; margin-top:0.2rem; }
+  .ooo-coin { color:#8a8a8a; font-size:0.84rem; margin-bottom:0.85rem; }
 
   .gp-result { text-align:center; padding:1rem 0; }
   .gp-result .big { font-size:2.2rem; font-weight:800; color:#14231d; }
@@ -110,7 +168,6 @@
 
   @media (max-width:620px) {
     .wp-games, .voucher-grid { grid-template-columns:1fr; }
-    .st-cell { width:34px; height:34px; }
   }
 </style>
 
@@ -125,16 +182,16 @@
 <!-- Game cards -->
 <div class="wp-games">
   <div class="game-card">
-    <div class="game-emoji">📚</div>
-    <div class="game-name">Odd Book Out</div>
-    <div class="game-desc">Five lightning rounds. Four books, three from one shelf and one impostor — tap it before the 7-second clock runs out.</div>
+    <div class="game-emoji">🎯</div>
+    <div class="game-name">Odd One Out</div>
+    <div class="game-desc">Five lightning-round literary questions — authors, classics, myths, characters and more. Four choices, seven seconds each. Read the clue, trust your instinct, learn something new.</div>
     <div class="game-meta" id="ob-meta">—</div>
     <button class="game-btn" id="ob-btn" onclick="startOddBook()">Play</button>
   </div>
   <div class="game-card">
-    <div class="game-emoji">🔤</div>
+    <div class="game-emoji">📖</div>
     <div class="game-name">Strands</div>
-    <div class="game-desc">A hidden theme ties together every answer. Trace the words through the grid by tapping neighbouring letters.</div>
+    <div class="game-desc">A daily reading-themed word hunt. Trace the hidden words that share one literary theme — then find the <b>spangram</b> that spans the whole board and ties them together.</div>
     <div class="game-meta" id="st-meta">—</div>
     <button class="game-btn" id="st-btn" onclick="startStrands()">Play</button>
   </div>
@@ -161,44 +218,34 @@
 <div class="owned" id="owned-vouchers"></div>
 <div class="owned" id="waiver-history" style="margin-top:0.6rem;"></div>
 
-<!-- ── Odd Book overlay ── -->
+<!-- ── Odd One Out overlay ── -->
 <div class="game-overlay" id="ob-overlay">
-  <div class="game-panel">
+  <div class="game-panel ooo">
     <button class="game-close" onclick="closeGame('ob-overlay')">✕</button>
-    <div class="gp-head">
-      <span class="gp-progress" id="ob-progress">Round 1 / 5</span>
-      <span class="gp-score">🪙 <span id="ob-livescore">0</span></span>
-    </div>
     <div id="ob-play">
-      <div class="timer-track"><div class="timer-fill" id="ob-timer"></div></div>
-      <div class="ob-q">Which book doesn't belong on this shelf?</div>
-      <div class="ob-options" id="ob-options"></div>
+      <div class="ooo-top">
+        <span class="ooo-progress">Question <b id="ob-qnum">1</b> / 5</span>
+        <div class="ooo-timer">
+          <svg viewBox="0 0 56 56"><circle class="trk" cx="28" cy="28" r="24"></circle><circle class="bar" id="ob-ring" cx="28" cy="28" r="24"></circle></svg>
+          <span class="ooo-timer-num" id="ob-secs">7</span>
+        </div>
+        <span class="ooo-diff d-easy" id="ob-diff">Easy</span>
+      </div>
+      <div class="ooo-card">
+        <div class="ooo-topic" id="ob-topic">—</div>
+        <div class="ooo-question" id="ob-question">…</div>
+      </div>
+      <div class="ooo-grid" id="ob-options"></div>
+      <div class="ooo-feedback" id="ob-feedback"></div>
+      <div class="ooo-livescore">Score <b id="ob-livescore">0</b></div>
     </div>
     <div id="ob-done" style="display:none;"></div>
   </div>
 </div>
 
-<!-- ── Strands overlay ── -->
-<div class="game-overlay" id="st-overlay">
-  <div class="game-panel">
-    <button class="game-close" onclick="closeGame('st-overlay')">✕</button>
-    <div class="gp-head">
-      <span class="gp-progress">Strands</span>
-      <span class="gp-score" id="st-foundcount">0 / 0</span>
-    </div>
-    <div id="st-play">
-      <div class="st-theme">Theme: <b id="st-theme">—</b></div>
-      <div class="st-found" id="st-hint">Find every hidden word</div>
-      <div class="st-grid" id="st-grid"></div>
-      <div class="st-current" id="st-current"></div>
-      <div class="st-actions">
-        <button onclick="stClear()">Clear</button>
-        <button class="primary" onclick="stFinish()">Finish</button>
-      </div>
-    </div>
-    <div id="st-done" style="display:none;"></div>
-  </div>
-</div>
+<!-- ── Strands (premium modular game) mounts here ── -->
+<link rel="stylesheet" href="{{ url_for('static', filename='css/strands.css') }}" />
+<div id="strands-root"></div>
 
 {% endblock %}
 
@@ -313,13 +360,20 @@ async function applyCredit() {
 }
 
 // ══════════════════════════════════════════════════════════════════════
-// GAME 1 — Odd Book (Kahoot style)
+// GAME 1 — Odd One Out (Kahoot-style literary trivia)
 // ══════════════════════════════════════════════════════════════════════
+const OB_SHAPES = ['▲', '◆', '●', '■'];
+const OB_CLS = ['a', 'b', 'c', 'd'];
+const OB_RING_C = 2 * Math.PI * 24;          // circumference of the r=24 timer ring
 let _ob = null;
+
 async function startOddBook() {
   const data = await papi('/api/wordplay/oddbook');
   if (data.already_played) { showToast('You already played today — back tomorrow!'); return; }
-  _ob = { rounds: data.rounds, secs: data.round_seconds, idx: 0, score: 0, answers: [] };
+  _ob = {
+    rounds: data.rounds, secs: data.round_seconds, idx: 0, score: 0, answers: [],
+    stats: { times: [], correct: 0, streak: 0, best: 0 },
+  };
   document.getElementById('ob-done').style.display = 'none';
   document.getElementById('ob-play').style.display = '';
   document.getElementById('ob-livescore').textContent = '0';
@@ -329,165 +383,215 @@ async function startOddBook() {
 
 function obRound() {
   const r = _ob.rounds[_ob.idx];
-  document.getElementById('ob-progress').textContent = `Round ${_ob.idx+1} / ${_ob.rounds.length}`;
-  const opts = document.getElementById('ob-options');
-  opts.innerHTML = r.options.map(o =>
-    `<button class="ob-opt" data-id="${o.id}" onclick="obPick(${o.id})">
-       <b>${esc(o.title)}</b><span>${esc(o.author)}</span></button>`).join('');
-  // timer
+  document.getElementById('ob-qnum').textContent = _ob.idx + 1;
+  const diff = document.getElementById('ob-diff');
+  diff.textContent = r.difficulty.charAt(0).toUpperCase() + r.difficulty.slice(1);
+  diff.className = 'ooo-diff d-' + r.difficulty;
+  document.getElementById('ob-topic').textContent = r.topic || '';
+  document.getElementById('ob-question').textContent = r.question;
+
+  const fb = document.getElementById('ob-feedback');
+  fb.className = 'ooo-feedback'; fb.innerHTML = '';
+
+  document.getElementById('ob-options').innerHTML = r.options.map((o, i) =>
+    `<button class="ooo-opt ${OB_CLS[i]}" data-i="${i}" onclick="obPick(${i})">
+       <span class="ooo-ic">${OB_SHAPES[i]}</span><span class="ooo-txt">${esc(o)}</span>
+     </button>`).join('');
+
   _ob.start = Date.now();
   _ob.answered = false;
-  const fill = document.getElementById('ob-timer');
-  fill.style.transition = 'none'; fill.style.width = '100%';
-  requestAnimationFrame(() => { fill.style.transition = `width ${_ob.secs}s linear`; fill.style.width = '0%'; });
-  clearTimeout(_ob.timer);
-  _ob.timer = setTimeout(() => obPick(null), _ob.secs * 1000);
+  obStartTimer();
 }
 
-function obPick(id) {
-  if (_ob.answered) return;
+// Circular countdown: the ring empties over the round via a CSS transition,
+// while a 1s tick updates the number and switches to orange (≤3s) then red (≤1s).
+function obStartTimer() {
+  const ring = document.getElementById('ob-ring');
+  const num = document.getElementById('ob-secs');
+  ring.style.strokeDasharray = OB_RING_C;
+  ring.style.transition = 'none';
+  ring.style.strokeDashoffset = '0';
+  ring.classList.remove('warn', 'danger');
+  num.textContent = _ob.secs;
+  num.className = 'ooo-timer-num';
+  void ring.offsetWidth;                       // flush, so the next line animates
+  requestAnimationFrame(() => {
+    ring.style.transition = `stroke-dashoffset ${_ob.secs}s linear`;
+    ring.style.strokeDashoffset = OB_RING_C;
+  });
+
+  let remaining = _ob.secs;
+  clearInterval(_ob.tick);
+  _ob.tick = setInterval(() => {
+    remaining -= 1;
+    num.textContent = Math.max(0, remaining);
+    if (remaining <= 1) { ring.classList.add('danger'); num.className = 'ooo-timer-num danger'; }
+    else if (remaining <= 3) { ring.classList.add('warn'); num.className = 'ooo-timer-num warn'; }
+    if (remaining <= 0) clearInterval(_ob.tick);
+  }, 1000);
+
+  clearTimeout(_ob.timer);
+  _ob.timer = setTimeout(() => obPick(null), _ob.secs * 1000);   // 0 → auto-advance
+}
+
+function obPick(choice) {
+  if (!_ob || _ob.answered) return;
   _ob.answered = true;
   clearTimeout(_ob.timer);
-  document.getElementById('ob-timer').style.width = getComputedStyle(document.getElementById('ob-timer')).width;
+  clearInterval(_ob.tick);
+
+  // Freeze the ring where it is.
+  const ring = document.getElementById('ob-ring');
+  const frozen = getComputedStyle(ring).strokeDashoffset;
+  ring.style.transition = 'none';
+  ring.style.strokeDashoffset = frozen;
+
   const r = _ob.rounds[_ob.idx];
   const ms = Date.now() - _ob.start;
-  _ob.answers.push({ round: _ob.idx, book_id: id, ms });
-  // reveal
-  document.querySelectorAll('.ob-opt').forEach(b => {
+  const timedOut = choice === null;
+  const correct = !timedOut && choice === r.answer;
+  _ob.answers.push({ round: _ob.idx, choice: timedOut ? -1 : choice, ms });
+
+  // Reveal: correct → green, chosen-wrong → red, the rest muted.
+  document.querySelectorAll('.ooo-opt').forEach(b => {
     b.disabled = true;
-    const bid = parseInt(b.dataset.id);
-    if (bid === r.answer_id) b.classList.add('correct');
-    else if (id !== null && bid === id) b.classList.add('wrong');
+    const i = parseInt(b.dataset.i);
+    if (i === r.answer) b.classList.add('is-correct');
+    else if (!timedOut && i === choice) b.classList.add('is-wrong');
+    else b.classList.add('is-muted');
   });
-  if (id === r.answer_id) {
-    const remaining = Math.max(0, _ob.secs*1000 - ms);
-    _ob.score += 200 + Math.round(300 * remaining / (_ob.secs*1000));
+
+  // Scoring + streak (mirrors the server formula so the live score matches).
+  if (!timedOut) _ob.stats.times.push(ms);
+  if (correct) {
+    const [base, speed] = { easy: [100, 100], medium: [150, 150], hard: [200, 200] }[r.difficulty];
+    const rem = Math.max(0, _ob.secs * 1000 - ms);
+    _ob.score += base + Math.round(speed * rem / (_ob.secs * 1000));
     document.getElementById('ob-livescore').textContent = _ob.score;
+    _ob.stats.correct += 1;
+    _ob.stats.streak += 1;
+    _ob.stats.best = Math.max(_ob.stats.best, _ob.stats.streak);
+  } else {
+    _ob.stats.streak = 0;
   }
+
+  // Feedback + explanation.
+  const fb = document.getElementById('ob-feedback');
+  fb.className = 'ooo-feedback show ' + (correct ? 'ok' : 'no');
+  const head = correct ? '✓ Correct!' : (timedOut ? "⏱ Time's up" : '✗ Wrong!');
+  fb.innerHTML =
+    `<div class="fb-head">${head}</div>
+     <div class="fb-ans"><span class="fb-lbl">Answer</span>${esc(r.correct)}</div>
+     <div class="fb-exp">${esc(r.explanation)}</div>`;
+
+  // Answered questions linger so the explanation can be read; a timeout moves on
+  // quickly (spec) but still flashes the right answer.
+  const delay = timedOut ? 1800 : 3000;
   setTimeout(() => {
-    _ob.idx++;
+    _ob.idx += 1;
     if (_ob.idx < _ob.rounds.length) obRound();
     else obFinish();
-  }, 1100);
+  }, delay);
 }
 
 async function obFinish() {
   let res;
   try {
-    res = await papi('/api/wordplay/oddbook', { method:'POST', body: JSON.stringify({ answers: _ob.answers }) });
+    res = await papi('/api/wordplay/oddbook', { method: 'POST', body: JSON.stringify({ answers: _ob.answers }) });
   } catch (e) { showToast(e.message, 'error'); return; }
   document.getElementById('ob-play').style.display = 'none';
   const done = document.getElementById('ob-done');
   done.style.display = '';
-  done.innerHTML = gameResultHTML(res);
-  loadWP();
-}
-
-// ══════════════════════════════════════════════════════════════════════
-// GAME 2 — Strands
-// ══════════════════════════════════════════════════════════════════════
-let _st = null;
-async function startStrands() {
-  const data = await papi('/api/wordplay/strands');
-  if (data.already_played) { showToast('You already played today — back tomorrow!'); return; }
-  _st = { grid: data.grid, words: data.words, w: data.width, h: data.height,
-          found: [], path: [] };
-  document.getElementById('st-done').style.display = 'none';
-  document.getElementById('st-play').style.display = '';
-  document.getElementById('st-theme').textContent = data.theme;
-  document.getElementById('st-foundcount').textContent = `0 / ${data.words.length}`;
-  document.getElementById('st-hint').textContent = `${data.words.length} words hide in this grid`;
-  const grid = document.getElementById('st-grid');
-  grid.style.gridTemplateColumns = `repeat(${_st.w}, auto)`;
-  grid.innerHTML = '';
-  _st.grid.forEach((row, r) => row.forEach((ch, c) => {
-    const b = document.createElement('button');
-    b.className = 'st-cell'; b.textContent = ch;
-    b.dataset.r = r; b.dataset.c = c;
-    b.onclick = () => stTap(r, c);
-    grid.appendChild(b);
-  }));
-  stRenderCurrent();
-  openGame('st-overlay');
-}
-
-function stCell(r, c) { return document.querySelector(`.st-cell[data-r="${r}"][data-c="${c}"]`); }
-
-function stTap(r, c) {
-  const inPath = _st.path.findIndex(p => p.r === r && p.c === c);
-  if (inPath !== -1) {
-    // tapping the last cell removes it; tapping earlier resets to there
-    _st.path = _st.path.slice(0, inPath);
-  } else {
-    if (_st.path.length) {
-      const last = _st.path[_st.path.length - 1];
-      if (Math.abs(last.r - r) > 1 || Math.abs(last.c - c) > 1) return; // not adjacent
-    }
-    const cell = stCell(r, c);
-    if (cell.classList.contains('found')) return;
-    _st.path.push({ r, c });
-  }
-  stRenderPath();
-  stRenderCurrent();
-  stCheck();
-}
-
-function stRenderPath() {
-  document.querySelectorAll('.st-cell').forEach(el => {
-    if (!el.classList.contains('found')) el.classList.remove('sel');
+  done.innerHTML = obResultHTML(res);
+  const acc = obAccuracy(res);
+  // Fill the accuracy ring after paint so the CSS transition animates it.
+  requestAnimationFrame(() => {
+    const el = document.getElementById('ob-endring');
+    if (el) el.style.strokeDashoffset = (2 * Math.PI * 58) * (1 - acc / 100);
   });
-  _st.path.forEach(p => stCell(p.r, p.c).classList.add('sel'));
-}
-function stRenderCurrent() {
-  document.getElementById('st-current').textContent = _st.path.map(p => _st.grid[p.r][p.c]).join('');
-}
-function stClear() { _st.path = []; stRenderPath(); stRenderCurrent(); }
-
-function stCheck() {
-  const word = _st.path.map(p => _st.grid[p.r][p.c]).join('');
-  if (_st.words.includes(word) && !_st.found.includes(word)) {
-    _st.found.push(word);
-    _st.path.forEach(p => { const el = stCell(p.r, p.c); el.classList.remove('sel'); el.classList.add('found'); });
-    _st.path = [];
-    stRenderCurrent();
-    document.getElementById('st-foundcount').textContent = `${_st.found.length} / ${_st.words.length}`;
-    showToast(`Found ${word}! 🎉`);
-    if (_st.found.length === _st.words.length) stFinish();
-  }
-}
-
-async function stFinish() {
-  let res;
-  try {
-    res = await papi('/api/wordplay/strands', { method:'POST', body: JSON.stringify({ found: _st.found }) });
-  } catch (e) { showToast(e.message, 'error'); return; }
-  document.getElementById('st-play').style.display = 'none';
-  const done = document.getElementById('st-done');
-  done.style.display = '';
-  done.innerHTML = gameResultHTML(res, `You found ${_st.found.length} of ${_st.words.length} words`);
   loadWP();
 }
 
-// ── Shared ────────────────────────────────────────────────────────────
-function gameResultHTML(res, note) {
+function obAccuracy(res) {
+  const total = _ob.rounds.length;
+  const correct = (res.details && res.details.correct != null) ? res.details.correct : _ob.stats.correct;
+  return Math.round(correct / total * 100);
+}
+
+function obMotivation(acc) {
+  if (acc >= 90) return { msg: 'Excellent Reader!', emoji: '🌟' };
+  if (acc >= 60) return { msg: 'Bookworm in Training!', emoji: '📚' };
+  if (acc >= 30) return { msg: 'Literary Explorer!', emoji: '🧭' };
+  return { msg: 'Keep Reading!', emoji: '🌱' };
+}
+
+function obResultHTML(res) {
+  const s = _ob.stats, total = _ob.rounds.length;
+  const correct = (res.details && res.details.correct != null) ? res.details.correct : s.correct;
+  const best = (res.details && res.details.best_streak != null) ? res.details.best_streak : s.best;
+  const wrong = total - correct;
+  const acc = Math.round(correct / total * 100);
+  const fastest = s.times.length ? (Math.min(...s.times) / 1000).toFixed(1) + 's' : '—';
+  const avg = s.times.length ? (s.times.reduce((a, b) => a + b, 0) / s.times.length / 1000).toFixed(1) + 's' : '—';
+  const { msg, emoji } = obMotivation(acc);
+  const C = 2 * Math.PI * 58;
   const coin = res.coin_awarded ? '+1 🪙 earned today' : (res.already_played ? 'Already played today' : 'No coin');
-  return `<div class="gp-result">
-    <div class="big">${res.score} pts</div>
-    ${note ? `<div class="coin">${note}</div>` : ''}
-    <div class="coin">${coin} · balance ${res.balance} 🪙</div>
-    <button class="game-btn" style="margin-top:1rem;" onclick="closeGame(activeOverlay)">Done</button>
+
+  return `<div class="ooo-end">
+    <div class="ooo-ring-wrap">
+      <svg viewBox="0 0 130 130">
+        <circle class="rtrk" cx="65" cy="65" r="58"></circle>
+        <circle class="rbar" id="ob-endring" cx="65" cy="65" r="58"
+                stroke-dasharray="${C}" stroke-dashoffset="${C}"></circle>
+      </svg>
+      <div class="ooo-ring-c"><div class="ooo-ring-pct">${acc}%</div><div class="ooo-ring-lbl">Accuracy</div></div>
+    </div>
+    <div class="ooo-msg">${emoji} ${msg}</div>
+    <div class="ooo-final">Final Score<b>${res.score} pts</b></div>
+    <div class="ooo-stats">
+      <div class="ooo-stat"><div class="v">${correct}</div><div class="l">Correct</div></div>
+      <div class="ooo-stat"><div class="v">${wrong}</div><div class="l">Wrong</div></div>
+      <div class="ooo-stat"><div class="v">${acc}%</div><div class="l">Accuracy</div></div>
+      <div class="ooo-stat"><div class="v">${best}</div><div class="l">Best Streak</div></div>
+      <div class="ooo-stat"><div class="v">${fastest}</div><div class="l">Fastest</div></div>
+      <div class="ooo-stat"><div class="v">${avg}</div><div class="l">Avg Time</div></div>
+    </div>
+    <div class="ooo-coin">${coin} · balance ${res.balance} 🪙</div>
+    <button class="game-btn" onclick="closeGame('ob-overlay')">Done</button>
   </div>`;
+}
+
+// ══════════════════════════════════════════════════════════════════════
+// GAME 2 — Strands (premium modular game, loaded as ES modules)
+// ══════════════════════════════════════════════════════════════════════
+// startStrands() launches the full-screen Strands experience defined under
+// /static/js/strands/. The module is imported below and exposed as
+// window._strandsLaunch; on close it refreshes the Wordplay summary.
+function startStrands() {
+  if (!window._strandsLaunch) { showToast('Loading game…'); return; }
+  const root = document.getElementById('strands-root');
+  document.body.style.overflow = 'hidden';
+  window._strandsGame = window._strandsLaunch(root, {
+    onClose() { document.body.style.overflow = ''; loadWP(); },
+  });
 }
 
 let activeOverlay = null;
 function openGame(id) { activeOverlay = id; document.getElementById(id).classList.add('show'); }
 function closeGame(id) {
   document.getElementById(id).classList.remove('show');
-  if (_ob) clearTimeout(_ob.timer);
+  if (_ob) { clearTimeout(_ob.timer); clearInterval(_ob.tick); }
 }
 
 function esc(s){ return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
 
 loadWP();
+</script>
+
+<!-- Member id (for Strands leaderboard highlighting) + the modular game loader. -->
+<script>window._memberId = {{ session.get('member_id')|tojson }};</script>
+<script type="module">
+  import { launchStrands } from "{{ url_for('static', filename='js/strands/game.js') }}";
+  window._strandsLaunch = launchStrands;
 </script>
 {% endblock %}

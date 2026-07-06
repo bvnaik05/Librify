@@ -1,14 +1,17 @@
 """
 Wordplay — member-side daily mini-games. Fully offline & deterministic.
 
-Two games, both generated from the library's own catalogue (no internet, no
-LLM). The puzzle is a pure function of the date, so every member gets the same
-board each day (fair leaderboard) and it changes automatically at midnight:
+Two games. The puzzle is a pure function of the date, so every member gets the
+same board each day (fair leaderboard) and it changes automatically at midnight:
 
-  • Odd Book  — Kahoot-style. 5 rounds, 4 books each, 3 share a category and 1
-                doesn't; tap the outsider inside 7 seconds. Faster = more points.
-  • Strands   — themed word-hunt (NYT-Strands style). A grid hides several theme
-                words on snaking paths; trace them by tapping adjacent letters.
+  • Odd One Out — Kahoot-style literary trivia. 5 questions across classic and
+                  modern literature, authors, characters, plots, genres, quotes,
+                  mythology, fantasy, sci-fi, children's, mystery and world
+                  literature. Four options, 7 seconds each; faster + harder =
+                  more points. Every answer teaches something to nudge reading.
+  • Strands     — themed word-hunt (NYT-Strands style), built from the library's
+                  own catalogue. A grid hides several theme words on snaking
+                  paths; trace them by tapping adjacent letters.
 
 Coins: finishing a game awards 1 coin, once per game per day (enforced by the
 game_plays UNIQUE constraint). Coins buy fee-waiver vouchers. Scores feed a
@@ -16,7 +19,6 @@ weekly leaderboard that resets every Monday.
 """
 import hashlib
 import random
-import re
 from collections import defaultdict
 from datetime import date, timedelta
 
@@ -32,21 +34,6 @@ VOUCHER_TIERS = {
     'Silver': {'coins': 2000, 'credit': 25.0},
     'Gold':   {'coins': 5000, 'credit': 50.0},
 }
-
-# A small, curated theme pack for Strands so the game can feature famous
-# characters / protagonists that aren't stored in the catalogue. Shipped in
-# code = works entirely offline, needs no staff upkeep. Words are letters-only,
-# 4–8 chars so they place cleanly on the grid.
-_CHARACTER_THEMES = [
-    {'title': 'Down the Rabbit Hole', 'words': ['ALICE', 'RABBIT', 'QUEEN', 'HATTER', 'DINAH']},
-    {'title': 'On Baker Street',      'words': ['HOLMES', 'WATSON', 'MORIARTY', 'HUDSON', 'ADLER']},
-    {'title': 'Down in Maycomb',      'words': ['SCOUT', 'ATTICUS', 'BOO', 'JEM', 'FINCH']},
-    {'title': 'Whale of a Tale',      'words': ['AHAB', 'ISHMAEL', 'QUEEQUEG', 'PEQUOD', 'STARBUCK']},
-    {'title': 'Green Gables',         'words': ['ANNE', 'MARILLA', 'MATTHEW', 'DIANA', 'GILBERT']},
-    {'title': 'Two Cities',          'words': ['CARTON', 'DARNAY', 'LUCIE', 'DEFARGE', 'MANETTE']},
-    {'title': 'Wonders of Verne',     'words': ['NEMO', 'NAUTILUS', 'FOGG', 'AXEL', 'ARONNAX']},
-    {'title': 'The Moors',            'words': ['HEATHCLIFF', 'CATHERINE', 'EARNSHAW', 'LINTON', 'NELLY']},
-]
 
 
 # ── Deterministic seeding ────────────────────────────────────────────────
@@ -68,197 +55,262 @@ def _week_start(d=None):
 
 
 # ══════════════════════════════════════════════════════════════════════════
-# GAME 1 — Odd Book
+# GAME 1 — Odd One Out (literary trivia)
 # ══════════════════════════════════════════════════════════════════════════
+#
+# A curated, offline bank of literary questions. Each entry:
+#   d = difficulty ('easy' | 'medium' | 'hard')
+#   t = topic label shown above the question
+#   q = the question
+#   a = the correct answer (kept first here; options are shuffled per-day)
+#   x = three plausible distractors
+#   e = a one-line explanation shown after answering — the teaching moment that
+#       nudges the member toward a book they might read next.
+#
+# Facts are deliberately interesting-but-fair (never trick questions). Keep this
+# bank growing; the daily picker just needs ≥2 easy, ≥2 medium and ≥1 hard.
+
+_TRIVIA = [
+    # ── Easy ──────────────────────────────────────────────────────────────
+    {'d': 'easy', 't': 'Classic literature', 'q': 'Who wrote Pride and Prejudice?',
+     'a': 'Jane Austen', 'x': ['Charlotte Brontë', 'George Eliot', 'Emily Dickinson'],
+     'e': 'Jane Austen published Pride and Prejudice in 1813 — the sparkling romance of Elizabeth Bennet and Mr Darcy, still one of the best-loved novels in English.'},
+    {'d': 'easy', 't': 'Playwrights', 'q': 'Who wrote the play Romeo and Juliet?',
+     'a': 'William Shakespeare', 'x': ['Christopher Marlowe', 'Ben Jonson', 'Geoffrey Chaucer'],
+     'e': 'Shakespeare wrote Romeo and Juliet around 1595 — the tale of the "star-cross’d lovers" that still defines tragic romance.'},
+    {'d': 'easy', 't': "Children's books", 'q': "In the Harry Potter series, what is the name of Harry's pet owl?",
+     'a': 'Hedwig', 'x': ['Errol', 'Hermes', 'Crookshanks'],
+     'e': "Hedwig is Harry's snowy owl and loyal companion. (Crookshanks is Hermione's cat, and Errol is the Weasleys' owl.)"},
+    {'d': 'easy', 't': 'Fantasy', 'q': 'In The Chronicles of Narnia, what kind of animal is Aslan?',
+     'a': 'A lion', 'x': ['A tiger', 'A bear', 'A wolf'],
+     'e': 'Aslan the great lion is the heart of C.S. Lewis’s Narnia — start with The Lion, the Witch and the Wardrobe.'},
+    {'d': 'easy', 't': 'Authors', 'q': 'Who wrote The Adventures of Tom Sawyer?',
+     'a': 'Mark Twain', 'x': ['Jack London', 'Nathaniel Hawthorne', 'Herman Melville'],
+     'e': 'Mark Twain (Samuel Clemens) drew on his Mississippi boyhood for Tom Sawyer (1876) and its sequel, Huckleberry Finn.'},
+    {'d': 'easy', 't': 'Famous characters', 'q': "What is the first name of Sherlock Holmes's companion, Dr Watson?",
+     'a': 'John', 'x': ['James', 'Henry', 'Edward'],
+     'e': 'Dr John H. Watson narrates most of Arthur Conan Doyle’s Sherlock Holmes stories — begin with A Study in Scarlet.'},
+    {'d': 'easy', 't': 'Classic literature', 'q': 'Who wrote Oliver Twist and Great Expectations?',
+     'a': 'Charles Dickens', 'x': ['Thomas Hardy', 'H.G. Wells', 'Rudyard Kipling'],
+     'e': 'Charles Dickens gave us Oliver, Pip, Scrooge and a whole world of Victorian London across novels first sold in monthly instalments.'},
+    {'d': 'easy', 't': 'Mythology', 'q': 'In Greek mythology, who is the king of the gods?',
+     'a': 'Zeus', 'x': ['Poseidon', 'Hades', 'Apollo'],
+     'e': 'Zeus rules Olympus with his thunderbolt. For a lively way in, try Stephen Fry’s Mythos or Rick Riordan’s Percy Jackson.'},
+    {'d': 'easy', 't': 'Fantasy', 'q': 'Which J.R.R. Tolkien novel introduces the hobbit Bilbo Baggins?',
+     'a': 'The Hobbit', 'x': ['The Silmarillion', 'The Two Towers', 'The Return of the King'],
+     'e': 'The Hobbit (1937) sends Bilbo on an unexpected journey — the gateway to Tolkien’s Middle-earth and The Lord of the Rings.'},
+    {'d': 'easy', 't': "Children's books", 'q': 'Who wrote Charlie and the Chocolate Factory?',
+     'a': 'Roald Dahl', 'x': ['Dr. Seuss', 'C.S. Lewis', 'E.B. White'],
+     'e': 'Roald Dahl’s golden-ticket classic (1964) sits beside Matilda and The BFG in his mischievous, much-loved shelf.'},
+    {'d': 'easy', 't': 'Quotes', 'q': '"To be, or not to be" is the opening of a famous speech in which play?',
+     'a': 'Hamlet', 'x': ['Macbeth', 'Othello', 'King Lear'],
+     'e': 'Hamlet’s soliloquy weighs life against death — arguably the most quoted lines in all of Shakespeare.'},
+    {'d': 'easy', 't': 'Modern novels', 'q': 'Who wrote the Percy Jackson and the Olympians series?',
+     'a': 'Rick Riordan', 'x': ['Suzanne Collins', 'Stephenie Meyer', 'J.K. Rowling'],
+     'e': 'Rick Riordan reimagines Greek myth for modern readers, starting with The Lightning Thief.'},
+    {'d': 'easy', 't': 'Famous characters', 'q': "What kind of creature is the title character of Bram Stoker's Dracula?",
+     'a': 'A vampire', 'x': ['A werewolf', 'A ghost', 'A zombie'],
+     'e': 'Count Dracula (1897) is the vampire who shaped every one that followed — the original gothic horror novel.'},
+    {'d': 'easy', 't': 'Classic literature', 'q': 'Who wrote Little Women?',
+     'a': 'Louisa May Alcott', 'x': ['L.M. Montgomery', 'Frances Hodgson Burnett', 'Jane Austen'],
+     'e': 'Louisa May Alcott followed the March sisters — Jo, Meg, Beth and Amy — in Little Women (1868), still endlessly re-read and re-filmed.'},
+    {'d': 'easy', 't': "Children's books", 'q': 'In The Jungle Book, what kind of animal is Baloo?',
+     'a': 'A bear', 'x': ['A panther', 'A tiger', 'A wolf'],
+     'e': 'Baloo the bear teaches Mowgli the law of the jungle in Rudyard Kipling’s 1894 story collection.'},
+    {'d': 'easy', 't': 'Odd one out', 'q': 'Which of these did William Shakespeare NOT write?',
+     'a': 'Pride and Prejudice', 'x': ['Macbeth', 'Hamlet', 'Othello'],
+     'e': 'Pride and Prejudice is Jane Austen’s — the other three are Shakespeare tragedies.'},
+
+    # ── Medium ────────────────────────────────────────────────────────────
+    {'d': 'medium', 't': 'World literature', 'q': 'Who wrote One Hundred Years of Solitude?',
+     'a': 'Gabriel García Márquez', 'x': ['Jorge Luis Borges', 'Isabel Allende', 'Pablo Neruda'],
+     'e': 'García Márquez’s 1967 saga of the Buendía family is the landmark of magical realism — a dazzling place to meet Latin American fiction.'},
+    {'d': 'medium', 't': 'Quotes', 'q': '"Call me Ishmael" is the opening line of which novel?',
+     'a': 'Moby-Dick', 'x': ['The Old Man and the Sea', 'Treasure Island', 'Robinson Crusoe'],
+     'e': 'Herman Melville’s Moby-Dick (1851) opens with those three words and sails into obsession, the sea, and the white whale.'},
+    {'d': 'medium', 't': 'Russian literature', 'q': 'Who wrote Crime and Punishment?',
+     'a': 'Fyodor Dostoevsky', 'x': ['Leo Tolstoy', 'Anton Chekhov', 'Ivan Turgenev'],
+     'e': 'Dostoevsky’s 1866 novel follows Raskolnikov through guilt and redemption — a gripping doorway into Russian literature.'},
+    {'d': 'medium', 't': 'Science fiction', 'q': "In George Orwell's 1984, what is the name of the Party's all-seeing leader?",
+     'a': 'Big Brother', 'x': ['O’Brien', 'Emmanuel Goldstein', 'The Controller'],
+     'e': '"Big Brother is watching you." Orwell’s 1949 dystopia gave us doublethink, thoughtcrime and a vocabulary we still use.'},
+    {'d': 'medium', 't': 'Modern novels', 'q': 'Which dystopian series is set in the nation of Panem, with its Capitol and Districts?',
+     'a': 'The Hunger Games', 'x': ['Divergent', 'The Maze Runner', 'Uglies'],
+     'e': 'Suzanne Collins’s The Hunger Games follows Katniss Everdeen in a fight for survival — and a spark of rebellion.'},
+    {'d': 'medium', 't': 'Classic literature', 'q': 'Who wrote The Great Gatsby?',
+     'a': 'F. Scott Fitzgerald', 'x': ['Ernest Hemingway', 'John Steinbeck', 'William Faulkner'],
+     'e': 'Fitzgerald’s 1925 portrait of Jazz-Age longing and Jay Gatsby’s green light is a short, shimmering American classic.'},
+    {'d': 'medium', 't': 'Mystery', 'q': 'Which author created the Belgian detective Hercule Poirot?',
+     'a': 'Agatha Christie', 'x': ['Dorothy L. Sayers', 'Arthur Conan Doyle', 'Raymond Chandler'],
+     'e': 'Agatha Christie — the best-selling novelist of all time — introduced Poirot and his "little grey cells" in The Mysterious Affair at Styles.'},
+    {'d': 'medium', 't': 'World literature', 'q': 'Who wrote Things Fall Apart, a cornerstone of modern African literature?',
+     'a': 'Chinua Achebe', 'x': ['Wole Soyinka', 'Ngũgĩ wa Thiong’o', 'Ben Okri'],
+     'e': 'Chinua Achebe’s 1958 novel tells of Okonkwo and the arrival of colonialism in Igbo Nigeria — one of the most widely read African novels.'},
+    {'d': 'medium', 't': 'Mythology', 'q': "In Norse mythology, what is the name of Thor's hammer?",
+     'a': 'Mjölnir', 'x': ['Gungnir', 'Gram', 'Skofnung'],
+     'e': 'Mjölnir always returns to Thor’s hand. (Gungnir is Odin’s spear.) Explore it in the Prose Edda or Neil Gaiman’s Norse Mythology.'},
+    {'d': 'medium', 't': 'Quotes', 'q': '"It was the best of times, it was the worst of times" opens which novel?',
+     'a': 'A Tale of Two Cities', 'x': ['Great Expectations', 'Bleak House', 'Hard Times'],
+     'e': 'Dickens set A Tale of Two Cities (1859) in London and Paris during the French Revolution — one of the best-selling novels ever written.'},
+    {'d': 'medium', 't': 'Fantasy', 'q': 'Who wrote the epic fantasy series A Song of Ice and Fire?',
+     'a': 'George R.R. Martin', 'x': ['Robert Jordan', 'Brandon Sanderson', 'Terry Pratchett'],
+     'e': 'George R.R. Martin’s series (beginning with A Game of Thrones) trades tidy heroes for tangled politics and grey morality.'},
+    {'d': 'medium', 't': 'Famous characters', 'q': 'Which novel is narrated by a young girl named Scout Finch?',
+     'a': 'To Kill a Mockingbird', 'x': ['The Help', 'Of Mice and Men', 'The Color Purple'],
+     'e': 'Harper Lee’s To Kill a Mockingbird (1960) sees justice and prejudice in 1930s Alabama through Scout’s eyes.'},
+    {'d': 'medium', 't': 'World literature', 'q': 'Who wrote Don Quixote, often called the first modern novel?',
+     'a': 'Miguel de Cervantes', 'x': ['Lope de Vega', 'Dante Alighieri', 'Victor Hugo'],
+     'e': 'Cervantes’s tale of the deluded knight and his squire Sancho Panza (1605) practically invented the novel as we know it.'},
+    {'d': 'medium', 't': 'Science fiction', 'q': 'Who wrote the Foundation series of science-fiction novels?',
+     'a': 'Isaac Asimov', 'x': ['Arthur C. Clarke', 'Ray Bradbury', 'Philip K. Dick'],
+     'e': 'Asimov’s Foundation imagines "psychohistory" predicting the fall of a galactic empire — a pillar of classic sci-fi.'},
+    {'d': 'medium', 't': 'Odd one out', 'q': 'Which of these novels is NOT by Jane Austen?',
+     'a': 'Jane Eyre', 'x': ['Emma', 'Persuasion', 'Sense and Sensibility'],
+     'e': 'Jane Eyre is Charlotte Brontë’s — the others are all Austen. An easy pair to mix up, but very different books.'},
+    {'d': 'medium', 't': 'Literary genres', 'q': "Ursula K. Le Guin's A Wizard of Earthsea belongs to which genre?",
+     'a': 'Fantasy', 'x': ['Mystery', 'Historical fiction', 'Romance'],
+     'e': 'Le Guin’s Earthsea is a landmark of fantasy — a young mage, a school of wizardry, and a shadow he must name.'},
+
+    # ── Hard ──────────────────────────────────────────────────────────────
+    {'d': 'hard', 't': 'Russian literature', 'q': 'Which novel opens, "Happy families are all alike; every unhappy family is unhappy in its own way"?',
+     'a': 'Anna Karenina', 'x': ['War and Peace', 'Madame Bovary', 'Middlemarch'],
+     'e': 'Leo Tolstoy opens Anna Karenina (1878) with that famous line before charting love, society and tragedy in imperial Russia.'},
+    {'d': 'hard', 't': 'World literature', 'q': 'Which Gabriel García Márquez novel follows the lifelong love of Florentino Ariza?',
+     'a': 'Love in the Time of Cholera', 'x': ['One Hundred Years of Solitude', 'Chronicle of a Death Foretold', 'The Autumn of the Patriarch'],
+     'e': 'Love in the Time of Cholera (1985) waits over fifty years for love to be requited — patient, lush and unforgettable.'},
+    {'d': 'hard', 't': 'Modernism', 'q': 'Who wrote the modernist novel To the Lighthouse?',
+     'a': 'Virginia Woolf', 'x': ['Katherine Mansfield', 'E.M. Forster', 'Edith Wharton'],
+     'e': 'Virginia Woolf’s 1927 novel flows through its characters’ inner lives — a beautiful introduction to stream-of-consciousness writing.'},
+    {'d': 'hard', 't': 'Mythology', 'q': "In Dante's Divine Comedy, who guides Dante through Hell?",
+     'a': 'Virgil', 'x': ['Beatrice', 'Homer', 'Aristotle'],
+     'e': 'The Roman poet Virgil leads Dante through the Inferno; Beatrice takes over for Paradise. A grand tour of the medieval imagination.'},
+    {'d': 'hard', 't': 'World literature', 'q': 'Who wrote Beloved, winner of the 1988 Pulitzer Prize for Fiction?',
+     'a': 'Toni Morrison', 'x': ['Alice Walker', 'Maya Angelou', 'Zora Neale Hurston'],
+     'e': 'Toni Morrison, later a Nobel laureate, wrote Beloved (1987) about slavery’s haunting aftermath — searing and essential.'},
+    {'d': 'hard', 't': 'Classic literature', 'q': 'Who wrote the 1952 novel Invisible Man, about a nameless Black narrator?',
+     'a': 'Ralph Ellison', 'x': ['James Baldwin', 'Richard Wright', 'Langston Hughes'],
+     'e': 'Ralph Ellison’s Invisible Man won the National Book Award and remains a landmark of American literature. (Not to be confused with H.G. Wells’s sci-fi tale.)'},
+    {'d': 'hard', 't': 'World literature', 'q': 'Who wrote Midnight’s Children, which won the Booker Prize in 1981?',
+     'a': 'Salman Rushdie', 'x': ['V.S. Naipaul', 'R.K. Narayan', 'Arundhati Roy'],
+     'e': 'Salman Rushdie ties his hero’s life to India’s independence in Midnight’s Children — later voted the "Booker of Bookers".'},
+    {'d': 'hard', 't': 'Mythology', 'q': 'In Greek legend, whose face is said to have "launched a thousand ships"?',
+     'a': 'Helen of Troy', 'x': ['Cassandra', 'Penelope', 'Aphrodite'],
+     'e': 'Helen’s abduction sparks the Trojan War in Homer’s Iliad — the line itself comes from Marlowe’s play Doctor Faustus.'},
+    {'d': 'hard', 't': 'Science fiction', 'q': 'Who wrote Do Androids Dream of Electric Sheep?, the basis for Blade Runner?',
+     'a': 'Philip K. Dick', 'x': ['William Gibson', 'Robert Heinlein', 'Arthur C. Clarke'],
+     'e': 'Philip K. Dick’s 1968 novel asks what makes us human — the seed of the film Blade Runner and a modern sci-fi touchstone.'},
+    {'d': 'hard', 't': 'Mystery', 'q': 'Who wrote The Name of the Rose, a murder mystery set in a medieval monastery?',
+     'a': 'Umberto Eco', 'x': ['Italo Calvino', 'Primo Levi', 'Arturo Pérez-Reverte'],
+     'e': 'Umberto Eco’s 1980 debut blends a Sherlock-style investigation with medieval philosophy — clever, atmospheric and hugely popular.'},
+    {'d': 'hard', 't': 'Classic literature', 'q': 'Who wrote The Brothers Karamazov, his final novel?',
+     'a': 'Fyodor Dostoevsky', 'x': ['Nikolai Gogol', 'Boris Pasternak', 'Mikhail Bulgakov'],
+     'e': 'Dostoevsky’s 1880 masterpiece pits faith against doubt through three very different brothers — the summit of his work.'},
+    {'d': 'hard', 't': 'Poetry & epics', 'q': 'Which ancient Greek epic recounts the ten-year voyage home of Odysseus?',
+     'a': 'The Odyssey', 'x': ['The Iliad', 'The Aeneid', 'The Metamorphoses'],
+     'e': 'Homer’s Odyssey follows Odysseus past the Cyclops, Sirens and Circe — the original adventure story. Emily Wilson’s translation is a great start.'},
+]
+
+# Difficulty pattern for the 5-question game: Easy, Medium, Easy, Hard, Medium.
+_DIFFICULTY_PATTERN = ['easy', 'medium', 'easy', 'hard', 'medium']
+
+# Points per correct answer: (base, max speed bonus). Harder questions and
+# quicker answers score more. Both the client (live score) and this server
+# (authoritative score) use the identical formula so they always agree.
+_POINTS = {'easy': (100, 100), 'medium': (150, 150), 'hard': (200, 200)}
+
 
 def generate_oddbook(date_str):
-    """5 rounds of {four books, one from a different category}. Deterministic."""
-    db = get_db()
-    rows = db.execute('''
-        SELECT b.id, b.title, b.author, c.name AS cat
-        FROM books b JOIN categories c ON b.category_id = c.id
-    ''').fetchall()
+    """Pick the day's 5 trivia questions deterministically.
 
-    by_cat = defaultdict(list)
-    for r in rows:
-        by_cat[r['cat']].append({'id': r['id'], 'title': r['title'], 'author': r['author']})
-
-    big = sorted(c for c, v in by_cat.items() if len(v) >= 3)   # can supply the 3 same
-    all_cats = sorted(by_cat)
+    Follows _DIFFICULTY_PATTERN (Easy/Medium/Easy/Hard/Medium), never repeats a
+    question within a game, and shuffles each question's four options — all from
+    a date-seeded RNG so every member sees the same board on a given day. The
+    correct index + explanation are included so the client can show instant
+    feedback; the score is still recomputed server-side on submit.
+    """
     rng = _rng(date_str, 'oddbook')
 
+    by_diff = defaultdict(list)
+    for item in _TRIVIA:
+        by_diff[item['d']].append(item)
+
+    # Draw enough distinct questions of each difficulty up front, then lay them
+    # out in the pattern order.
+    picks = {}
+    for diff in set(_DIFFICULTY_PATTERN):
+        need = _DIFFICULTY_PATTERN.count(diff)
+        pool = list(by_diff.get(diff, []))
+        rng.shuffle(pool)
+        if len(pool) < need:                      # tiny-bank safety net
+            pool = (pool * ((need // max(1, len(pool))) + 1))[:need] if pool else []
+        picks[diff] = pool[:need]
+
+    cursor = defaultdict(int)
     rounds = []
-    used = set()
-    for _ in range(ODDBOOK_ROUNDS):
-        main = rng.choice(big)
-        odd_cat = rng.choice([c for c in all_cats if c != main])
-
-        pool_main = [b for b in by_cat[main] if b['id'] not in used]
-        pool_odd = [b for b in by_cat[odd_cat] if b['id'] not in used]
-        if len(pool_main) < 3:
-            pool_main = by_cat[main]
-        if not pool_odd:
-            pool_odd = by_cat[odd_cat]
-
-        three = rng.sample(pool_main, 3)
-        odd = rng.choice(pool_odd)
-        for b in three + [odd]:
-            used.add(b['id'])
-
-        options = three + [odd]
+    for diff in _DIFFICULTY_PATTERN:
+        item = picks[diff][cursor[diff]]
+        cursor[diff] += 1
+        options = [item['a']] + list(item['x'])
         rng.shuffle(options)
         rounds.append({
+            'question': item['q'],
+            'topic': item['t'],
+            'difficulty': diff,
             'options': options,
-            'answer_id': odd['id'],
-            'main_category': main,
-            'odd_category': odd_cat,
+            'answer': options.index(item['a']),   # index of the correct option
+            'correct': item['a'],
+            'explanation': item['e'],
         })
     return rounds
 
 
 def score_oddbook(date_str, answers):
-    """Authoritatively score a submitted Odd Book play.
+    """Authoritatively score a submitted Odd One Out play.
 
-    answers: [{round, book_id, ms}] — ms is the time taken in that round.
-    Correct = 200 base + up to 300 speed bonus (linear over the 7s window).
+    answers: [{round, choice, ms}] — choice is the selected option index (or
+    null / -1 when the 7s ran out), ms is the time taken. Correct answers earn a
+    difficulty base plus a linear speed bonus over the round window. Also returns
+    the correct-answer count and best streak for the end screen.
     """
     puzzle = generate_oddbook(date_str)
     total = 0
+    correct_count = 0
+    streak = 0
+    best_streak = 0
     details = []
     for i, rnd in enumerate(puzzle):
         given = next((a for a in answers if a.get('round') == i), None)
-        correct = bool(given) and given.get('book_id') == rnd['answer_id']
+        choice = given.get('choice') if given else None
+        correct = choice is not None and choice == rnd['answer']
         pts = 0
         if correct:
+            base, speed_max = _POINTS[rnd['difficulty']]
             ms = given.get('ms') or ROUND_SECONDS * 1000
             remaining = max(0, ROUND_SECONDS * 1000 - ms)
-            pts = 200 + round(300 * remaining / (ROUND_SECONDS * 1000))
+            pts = base + round(speed_max * remaining / (ROUND_SECONDS * 1000))
+            correct_count += 1
+            streak += 1
+            best_streak = max(best_streak, streak)
+        else:
+            streak = 0
         total += pts
-        details.append({'round': i, 'correct': correct, 'answer_id': rnd['answer_id'], 'points': pts})
-    return total, details
+        details.append({
+            'round': i, 'correct': correct, 'answer': rnd['answer'],
+            'correct_text': rnd['correct'], 'points': pts,
+        })
+    summary = {'rounds': details, 'correct': correct_count,
+               'wrong': len(puzzle) - correct_count, 'best_streak': best_streak,
+               'total': len(puzzle)}
+    return total, summary
+
+
+# Strands now lives in app/services/strands_service.py — a full NYT-style word
+# hunt with a spangram, its own stats, streaks and leaderboards. It still uses
+# the shared economy below (record_play → daily coin + weekly points).
 
 
 # ══════════════════════════════════════════════════════════════════════════
-# GAME 2 — Strands (themed word hunt)
-# ══════════════════════════════════════════════════════════════════════════
-
-_GRID_W, _GRID_H = 6, 8
-
-
-def _catalogue_themes(db):
-    """Themes derived from the catalogue itself (authors of a category), so the
-    pool keeps growing as the library does."""
-    themes = []
-    rows = db.execute('''
-        SELECT c.name AS cat, b.author
-        FROM books b JOIN categories c ON b.category_id = c.id
-    ''').fetchall()
-    by_cat = defaultdict(set)
-    for r in rows:
-        surname = re.sub(r'[^A-Za-z]', '', (r['author'] or '').split()[-1] if r['author'] else '').upper()
-        if 4 <= len(surname) <= 9:
-            by_cat[r['cat']].add(surname)
-    for cat, names in by_cat.items():
-        names = sorted(names)
-        if len(names) >= 4:
-            themes.append({'title': f'Authors of {cat}', 'words': names})
-    return themes
-
-
-def _place_words(rng, words, w, h):
-    """Place each word on a snaking 8-direction path, no cell reused. Returns
-    (grid, placements) or None if a word couldn't be placed."""
-    grid = [[None] * w for _ in range(h)]
-    placements = {}
-
-    def neighbours(r, c):
-        opts = [(r + dr, c + dc)
-                for dr in (-1, 0, 1) for dc in (-1, 0, 1)
-                if not (dr == 0 and dc == 0)
-                and 0 <= r + dr < h and 0 <= c + dc < w]
-        rng.shuffle(opts)
-        return opts
-
-    def extend(word, idx, path):
-        if idx == len(word):
-            placements[word] = list(path)
-            return True
-        r, c = path[-1]
-        for nr, nc in neighbours(r, c):
-            if grid[nr][nc] is None:
-                grid[nr][nc] = word[idx]
-                path.append((nr, nc))
-                if extend(word, idx + 1, path):
-                    return True
-                path.pop()
-                grid[nr][nc] = None
-        return False
-
-    for word in sorted(words, key=len, reverse=True):
-        starts = [(r, c) for r in range(h) for c in range(w) if grid[r][c] is None]
-        rng.shuffle(starts)
-        placed = False
-        for sr, sc in starts:
-            grid[sr][sc] = word[0]
-            if extend(word, 1, [(sr, sc)]):
-                placed = True
-                break
-            grid[sr][sc] = None
-        if not placed:
-            return None
-    return grid, placements
-
-
-def generate_strands(date_str):
-    """Pick a theme (curated + catalogue), choose up to 5 words that fit the
-    grid, place them, and fill the rest with letters. Deterministic per day."""
-    db = get_db()
-    rng = _rng(date_str, 'strands')
-    themes = list(_CHARACTER_THEMES) + _catalogue_themes(db)
-    rng.shuffle(themes)
-
-    for theme in themes:
-        # Keep words that fit the grid; take up to 5, biggest first so the
-        # snaking placement has room.
-        candidates = [w for w in theme['words'] if len(w) <= _GRID_W * _GRID_H // 6]
-        candidates = sorted(set(candidates), key=len, reverse=True)[:5]
-        if len(candidates) < 4:
-            continue
-        # A few placement attempts before giving up on this theme.
-        for _ in range(6):
-            result = _place_words(rng, candidates, _GRID_W, _GRID_H)
-            if result:
-                grid, _placements = result
-                for r in range(_GRID_H):
-                    for c in range(_GRID_W):
-                        if grid[r][c] is None:
-                            grid[r][c] = chr(rng.randint(ord('A'), ord('Z')))
-                return {
-                    'theme': theme['title'],
-                    'grid': grid,
-                    'words': sorted(candidates),
-                    'width': _GRID_W,
-                    'height': _GRID_H,
-                }
-    # Extremely unlikely fallback: an empty-ish board with no words.
-    grid = [[chr(rng.randint(ord('A'), ord('Z'))) for _ in range(_GRID_W)] for _ in range(_GRID_H)]
-    return {'theme': 'Mystery Shelf', 'grid': grid, 'words': [], 'width': _GRID_W, 'height': _GRID_H}
-
-
-def score_strands(date_str, found_words):
-    """Score a submitted Strands play. 200 per valid theme word found + a 500
-    completion bonus for finding them all."""
-    puzzle = generate_strands(date_str)
-    valid = set(puzzle['words'])
-    found = valid & {(w or '').upper() for w in found_words}
-    total = 200 * len(found)
-    if valid and found == valid:
-        total += 500
-    return total, {'found': sorted(found), 'total_words': len(valid)}
-
-
-# ══════════════════════════════════════════════════════════════════════════
-# Plays, coins, vouchers, leaderboard
+# Plays, coins, vouchers, leaderboard (shared by all games)
 # ══════════════════════════════════════════════════════════════════════════
 
 def has_played(member_id, game, date_str=None):
