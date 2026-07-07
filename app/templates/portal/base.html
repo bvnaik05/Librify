@@ -13,10 +13,13 @@
       --bg: #ffffff; --line: #ececec; --pill: #f4f4f4;
       --ease: cubic-bezier(0.16, 1, 0.3, 1);
     }
-    /* Slightly smaller overall + very slightly softer colours. zoom on <html>
-       scales px & rem together; filter on the root keeps the sticky nav happy
-       (html is its own containing block). */
-    html { zoom: 0.95; filter: saturate(0.92); }
+    /* Slightly smaller overall. zoom on <html> scales px & rem together.
+       NOTE: do not add `filter`/`transform` here — either creates a
+       containing block for every descendant `position: fixed` element,
+       which breaks full-screen modals (they stop tracking the viewport
+       and instead track <html>'s document-height box, so they scroll
+       away and clip instead of overlaying the screen). */
+    html { zoom: 0.95; }
     /* Inter everywhere — !important overrides per-page inline serif. */
     * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Inter', system-ui, -apple-system, sans-serif !important; }
     h1, h2, h3 { letter-spacing: -0.025em; font-weight: 800; }

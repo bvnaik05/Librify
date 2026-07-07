@@ -26,7 +26,7 @@
 </div>
 
 <!-- Issue / Return — collapsed so the page opens focused on the issues list -->
-<details style="margin-bottom:2rem;">
+<details id="issue-return-details" style="margin-bottom:2rem;">
   <summary style="cursor:pointer; list-style:none; display:inline-flex; align-items:center; gap:0.5rem; font-size:0.875rem; color:#555; padding:0.55rem 1.1rem; border:1px solid #e6e6e6; border-radius:999px; background:#f4f4f4; user-select:none;">
     <span>＋ Issue or return a book</span>
   </summary>
@@ -231,11 +231,28 @@ async function loadActive() {
             <td style="padding:0.65rem 0;font-size:0.8rem;text-align:right;white-space:nowrap;">
               ${i.is_overdue?'<span style="color:#7f1d1d;">Overdue</span> ':''}
               <button onclick="adminRenew(${i.id})" style="padding:0.25rem 0.6rem;background:#fff;color:#333;border:1px solid #d1cfc9;border-radius:4px;font-size:0.78rem;cursor:pointer;font-family:'EB Garamond',Georgia,serif;">Renew</button>
+              <button onclick="quickReturn(${i.id})" style="padding:0.25rem 0.6rem;background:#111;color:#fff;border:1px solid #111;border-radius:4px;font-size:0.78rem;cursor:pointer;font-family:'EB Garamond',Georgia,serif;">Return</button>
             </td>
           </tr>
         `).join('')}
       </tbody>
     </table>`;
+}
+
+// Jump straight to the Return form from an Active Issues row (pre-filled with
+// this issue) instead of making staff scroll down and type the issue ID by
+// hand. Overdue loans still go through the normal fine-confirmation flow in
+// returnBook() — the fine must be collected before the return completes.
+function quickReturn(issueId) {
+  document.getElementById('issue-return-details').open = true;
+  document.getElementById('return-issue-id').value = issueId;
+  document.getElementById('return-condition').value = 'Good';
+  document.getElementById('return-notes').value = '';
+  document.getElementById('fine-confirm').style.display = 'none';
+  document.getElementById('return-btn').style.display = 'block';
+  document.getElementById('return-result').style.display = 'none';
+  document.getElementById('return-issue-id').scrollIntoView({ behavior: 'smooth', block: 'center' });
+  document.getElementById('return-issue-id').focus();
 }
 
 async function adminRenew(issueId, override=false) {

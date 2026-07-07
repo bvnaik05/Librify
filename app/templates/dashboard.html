@@ -97,7 +97,7 @@
 
 <!-- Overdue table -->
 <div id="overdue-anchor" style="margin-bottom:0.75rem;display:flex;align-items:baseline;justify-content:space-between;scroll-margin-top:1rem;">
-  <h2 style="font-size:1.1rem;color:#111;">Overdue &amp; Unpaid</h2>
+  <h2 style="font-size:1.1rem;color:#111;">Overdue Loans &amp; Unpaid Fines</h2>
   <span id="overdue-count" style="font-size:0.8rem;color:#888;">—</span>
 </div>
 <div style="border:1px solid #e5e3de;border-radius:6px;overflow:hidden;">
@@ -243,8 +243,8 @@ async function loadOverdue() {
       title: r.title,
       due_date: r.due_date,
       days_late: Math.floor(r.days_overdue),
-      fine_type: 'On loan',
-      amount: null,                    // no fine record until the book is returned
+      fine_type: 'On loan (accruing)',
+      amount: r.accruing_fine,         // projected — billed only once the book is returned
       escalation: r.escalation         // Overdue / Final notice / Suspended
     })),
     ...fines.map(f => ({

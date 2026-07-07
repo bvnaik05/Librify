@@ -592,14 +592,19 @@ def get_overdue():
         ORDER BY bi.due_date ASC
     ''').fetchall()
 
-    # These are overdue LOANS, not fine records — no fine exists until the book
-    # is returned. We surface days overdue and the escalation state (factual,
-    # derived from member status + days), but no projected fine amount.
+    # These are overdue LOANS, not fine records — no fine ROW exists in the
+    # fines table until the book is actually returned (that's when it's
+    # billed and becomes payable). We still surface the fine that is
+    # *accruing* day by day, at the same rate return processing will charge,
+    # so this never reads as "no fine" — it reads as "not billed yet".
+    fine_per_day = float(user_repository.get_setting('fine_per_day') or 5.0)
+
     result = []
     for o in overdue:
         row = dict(o)
         days = row['days_overdue'] or 0
         row['days_until_suspension'] = max(0, threshold - days)
+        row['accruing_fine'] = round(days * fine_per_day, 2)
         if row['member_status'] == 'Suspended' or days >= threshold:
             row['escalation'] = 'Suspended'
         elif days >= threshold * 0.75:
