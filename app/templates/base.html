@@ -84,9 +84,15 @@
     .modal-overlay {
       position: fixed; inset: 0; background: rgba(10,10,10,0.35);
       -webkit-backdrop-filter: blur(3px); backdrop-filter: blur(3px);
-      z-index: 40; display: flex; align-items: center; justify-content: center; padding: 1rem;
+      z-index: 40; display: flex; align-items: flex-start; justify-content: center;
+      padding: 1rem; overflow-y: auto;
     }
     .modal-overlay.hidden { display: none; }
+    /* Vertically centre short panels, but once a panel is taller than the
+       viewport this margin collapses to 0 and the overlay's own scroll takes
+       over — so a tall form (e.g. many fields) is reachable top-to-bottom
+       instead of overflowing off-screen with no way to scroll to it. */
+    .modal-overlay > div { margin: auto 0; max-height: calc(100vh - 2rem); overflow-y: auto; }
     #toast {
       position: fixed; bottom: 1.5rem; right: 1.5rem; z-index: 50;
       padding: 0.7rem 1.1rem; border-radius: 12px;

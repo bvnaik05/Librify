@@ -559,6 +559,12 @@ def get_stats():
     total_members = db.execute(
         "SELECT COUNT(*) as count FROM members WHERE status = 'Active'"
     ).fetchone()['count']
+    issued_today = db.execute(
+        "SELECT COUNT(*) as count FROM book_issues WHERE issue_date = date('now')"
+    ).fetchone()['count']
+    returned_today = db.execute(
+        "SELECT COUNT(*) as count FROM book_returns WHERE return_date = date('now')"
+    ).fetchone()['count']
     return jsonify({
         'total_books': total_books,
         'total_copies': total_copies,
@@ -569,7 +575,9 @@ def get_stats():
         'unpaid_fine_members': unpaid_fine_members,
         'unpaid_fines_total': unpaid_fines['total'],
         'unpaid_fines_count': unpaid_fines['count'],
-        'active_members': total_members
+        'active_members': total_members,
+        'issued_today': issued_today,
+        'returned_today': returned_today
     })
 
 

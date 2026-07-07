@@ -3,17 +3,37 @@
 
 {% block content %}
 <style>
-  summary::-webkit-details-marker { display: none; }
-  details[open] summary { background: #ececec !important; }
+  .ctab { padding:0.45rem 1rem; border-radius:999px; border:1px solid #ececec; background:#fff; cursor:pointer;
+          font-size:0.875rem; color:#6b6b6b; transition:background 0.15s, border-color 0.15s, color 0.15s; }
+  .ctab:hover { border-color:#d4d4d4; color:#111; }
+  .ctab.active { background:#f4f4f4; border-color:#d4d4d4; color:#0a0a0a; font-weight:600; }
+  .c-badge { font-size:0.68rem; font-weight:600; padding:0.12rem 0.5rem; border-radius:999px; display:inline-block; }
+  .c-badge.overdue { background:#fef2f2; color:#b91c1c; }
+  .c-row-btn { padding:0.3rem 0.7rem; border-radius:4px; font-size:0.78rem; cursor:pointer; font-family:'EB Garamond',Georgia,serif; }
+  .c-row-btn.renew { background:#fff; color:#333; border:1px solid #d1cfc9; }
+  .c-row-btn.renew:disabled { background:#f5f4f0; color:#bbb; border-color:#e5e3de; cursor:not-allowed; }
+  .c-row-btn.return { background:#111; color:#fff; border:1px solid #111; }
 </style>
-<div style="margin-bottom:2rem;">
-  <h1 style="font-size:1.75rem; color:#111;">Circulation</h1>
-  <p style="font-size:0.875rem; color:#888; margin-top:0.15rem;">Active loans — issue or return below</p>
+
+<div style="display:flex; align-items:center; justify-content:space-between; gap:1rem; margin-bottom:1.5rem; flex-wrap:wrap;">
+  <div>
+    <h1 style="font-size:1.75rem; color:#111;">Circulation</h1>
+    <p style="font-size:0.875rem; color:#888; margin-top:0.15rem;">Issue and return books, track active loans</p>
+  </div>
+  <!-- Quick actions live at the top, always visible — no scrolling to a
+       buried form to do the two things this page exists for. -->
+  <div style="display:flex; gap:0.5rem;">
+    <button onclick="openIssueModal()" style="padding:0.55rem 1.15rem;background:#111;color:#fff;border:none;border-radius:4px;font-size:0.875rem;cursor:pointer;font-family:'EB Garamond',Georgia,serif;">Issue Book</button>
+    <button onclick="openReturnModal()" style="padding:0.55rem 1.15rem;background:#fff;color:#333;border:1px solid #d1cfc9;border-radius:4px;font-size:0.875rem;cursor:pointer;font-family:'EB Garamond',Georgia,serif;">Return Book</button>
+  </div>
 </div>
 
-<!-- Active Issues (leads the page — this is what you came to see) -->
-<div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:0.75rem;">
-  <h2 style="font-size:1.1rem; color:#111;">Active Issues</h2>
+<!-- Tabs + contextual filter, on one tidy row -->
+<div style="display:flex; align-items:center; justify-content:space-between; gap:1rem; margin-bottom:1rem; flex-wrap:wrap;">
+  <div style="display:flex; gap:0.5rem;">
+    <button class="ctab active" data-tab="active"  onclick="switchCTab('active',this)">Active Issues <span id="cnt-active" style="color:#aaa;"></span></button>
+    <button class="ctab"        data-tab="returns" onclick="switchCTab('returns',this)">Recently Returned <span id="cnt-returns" style="color:#aaa;"></span></button>
+  </div>
   <div style="display:flex; gap:0.5rem; align-items:center;">
     <input id="filter-member" type="number" placeholder="Filter by member ID"
       style="padding:0.35rem 0.7rem;border:1px solid #d1cfc9;border-radius:4px;font-size:0.8rem;font-family:'EB Garamond',Georgia,serif;width:160px;background:#fafaf8;outline:none;" />
@@ -21,193 +41,129 @@
     <button onclick="clearFilter()" style="padding:0.35rem 0.7rem;background:#fff;color:#888;border:1px solid #d1cfc9;border-radius:4px;font-size:0.8rem;cursor:pointer;font-family:'EB Garamond',Georgia,serif;">Clear</button>
   </div>
 </div>
-<div style="border:1px solid #e5e3de; border-radius:6px; overflow:hidden; margin-bottom:2rem;">
-  <div id="active-table" style="padding:1.25rem; font-size:0.875rem; color:#888;">Loading…</div>
+
+<div id="tab-active">
+  <div style="border:1px solid #e5e3de; border-radius:6px; overflow:hidden;">
+    <div id="active-table" style="padding:1.25rem; font-size:0.875rem; color:#888;">Loading…</div>
+  </div>
 </div>
 
-<!-- Issue / Return — collapsed so the page opens focused on the issues list -->
-<details id="issue-return-details" style="margin-bottom:2rem;">
-  <summary style="cursor:pointer; list-style:none; display:inline-flex; align-items:center; gap:0.5rem; font-size:0.875rem; color:#555; padding:0.55rem 1.1rem; border:1px solid #e6e6e6; border-radius:999px; background:#f4f4f4; user-select:none;">
-    <span>＋ Issue or return a book</span>
-  </summary>
-<div style="display:grid; grid-template-columns:1fr 1fr; gap:1.25rem; margin-top:1.25rem;">
-
-  <div style="border:1px solid #e5e3de; border-radius:6px; padding:1.5rem;">
-    <p style="font-size:0.75rem; letter-spacing:0.06em; text-transform:uppercase; color:#888; margin-bottom:1rem;">Issue Book</p>
-    <div style="margin-bottom:0.75rem;">
-      <label style="display:block;font-size:0.75rem;color:#666;margin-bottom:0.25rem;">Copy ID</label>
-      <input id="issue-copy-id" type="number" placeholder="Physical copy #"
-        style="width:100%;padding:0.45rem 0.7rem;border:1px solid #d1cfc9;border-radius:4px;font-size:0.95rem;font-family:'EB Garamond',Georgia,serif;background:#fafaf8;outline:none;" />
-    </div>
-    <div style="margin-bottom:1rem;">
-      <label style="display:block;font-size:0.75rem;color:#666;margin-bottom:0.25rem;">Member ID</label>
-      <input id="issue-member-id" type="number" placeholder="Member #"
-        style="width:100%;padding:0.45rem 0.7rem;border:1px solid #d1cfc9;border-radius:4px;font-size:0.95rem;font-family:'EB Garamond',Georgia,serif;background:#fafaf8;outline:none;" />
-    </div>
-    <button onclick="issueBook()" style="width:100%;padding:0.5rem;background:#111;color:#fff;border:none;border-radius:4px;font-size:0.875rem;cursor:pointer;font-family:'EB Garamond',Georgia,serif;">Issue</button>
-    <div id="issue-result" style="display:none;margin-top:0.75rem;padding:0.5rem 0.75rem;border-radius:4px;font-size:0.875rem;"></div>
+<div id="tab-returns" style="display:none;">
+  <div style="border:1px solid #e5e3de; border-radius:6px; overflow:hidden;">
+    <div id="returns-table" style="padding:1.25rem; font-size:0.875rem; color:#888;">Loading…</div>
   </div>
+</div>
 
-  <div style="border:1px solid #e5e3de; border-radius:6px; padding:1.5rem;">
-    <p style="font-size:0.75rem; letter-spacing:0.06em; text-transform:uppercase; color:#888; margin-bottom:1rem;">Return Book</p>
-    <div style="margin-bottom:0.75rem;">
-      <label style="display:block;font-size:0.75rem;color:#666;margin-bottom:0.25rem;">Issue ID</label>
-      <input id="return-issue-id" type="number" placeholder="Issue record #"
-        style="width:100%;padding:0.45rem 0.7rem;border:1px solid #d1cfc9;border-radius:4px;font-size:0.95rem;font-family:'EB Garamond',Georgia,serif;background:#fafaf8;outline:none;" />
-    </div>
-    <div style="margin-bottom:0.75rem;">
-      <label style="display:block;font-size:0.75rem;color:#666;margin-bottom:0.25rem;">Condition</label>
-      <select id="return-condition" style="width:100%;padding:0.45rem 0.7rem;border:1px solid #d1cfc9;border-radius:4px;font-size:0.95rem;font-family:'EB Garamond',Georgia,serif;background:#fafaf8;">
-        <option>Good</option><option>Fair</option><option>Poor</option>
-      </select>
-    </div>
-    <div style="margin-bottom:1rem;">
-      <label style="display:block;font-size:0.75rem;color:#666;margin-bottom:0.25rem;">Notes</label>
-      <input id="return-notes" placeholder="Optional"
-        style="width:100%;padding:0.45rem 0.7rem;border:1px solid #d1cfc9;border-radius:4px;font-size:0.95rem;font-family:'EB Garamond',Georgia,serif;background:#fafaf8;outline:none;" />
-    </div>
-    <button id="return-btn" onclick="returnBook(false)" style="width:100%;padding:0.5rem;background:#111;color:#fff;border:none;border-radius:4px;font-size:0.875rem;cursor:pointer;font-family:'EB Garamond',Georgia,serif;">Return</button>
 
-    <!-- Fine confirmation panel (shown when any fine is due) -->
-    <div id="fine-confirm" style="display:none; margin-top:0.75rem; border:1px solid #f5c2b0; border-radius:4px; padding:0.875rem; background:#fff8f6;">
-      <p style="font-size:0.72rem; letter-spacing:0.05em; text-transform:uppercase; color:#b91c1c; margin-bottom:0.75rem; font-weight:600;">
-        ⚠ Outstanding Fines — Must Be Cleared Before Return
-      </p>
-      <div id="fine-breakdown" style="font-size:0.875rem; color:#333; margin-bottom:0.75rem; line-height:1.7;"></div>
-      <div style="display:flex; gap:0.5rem;">
-        <button onclick="returnBook(true)" style="flex:1;padding:0.45rem;background:#b91c1c;color:#fff;border:none;border-radius:4px;font-size:0.875rem;cursor:pointer;font-family:'EB Garamond',Georgia,serif;">
-          Collect All &amp; Complete Return
+<!-- ── Issue Modal ─────────────────────────────────────────────── -->
+<div id="issue-modal" class="modal-overlay hidden">
+  <div style="background:#fff;border-radius:6px;width:100%;max-width:400px;padding:1.5rem;">
+    <div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:1rem;">
+      <h2 style="font-size:1.15rem;color:#111;">Issue Book</h2>
+      <button onclick="closeIssueModal()" style="background:none;border:none;cursor:pointer;color:#aaa;font-size:1.1rem;">✕</button>
+    </div>
+
+    <div style="margin-bottom:0.85rem;position:relative;">
+      <label style="display:block;font-size:0.75rem;color:#666;margin-bottom:0.25rem;">Member</label>
+      <input id="i-member-q" placeholder="Search by name or member code…" autocomplete="off" oninput="memberSearch('i')"
+        style="width:100%;padding:0.45rem 0.7rem;border:1px solid #d1cfc9;border-radius:4px;font-size:0.95rem;font-family:'EB Garamond',Georgia,serif;background:#fafaf8;outline:none;box-sizing:border-box;" />
+      <div id="i-member-chip" style="display:none;margin-top:0.35rem;align-items:center;gap:0.4rem;font-size:0.85rem;color:#333;padding:0.3rem 0.5rem;background:#f5f4f0;border-radius:4px;">
+        <span id="i-member-label" style="flex:1;"></span>
+        <button onclick="clearMember('i')" style="background:none;border:none;color:#aaa;cursor:pointer;padding:0;">✕</button>
+      </div>
+      <div id="i-member-drop" style="display:none;position:absolute;left:0;right:0;top:calc(100% + 2px);background:#fff;border:1px solid #d1cfc9;border-radius:4px;z-index:50;max-height:180px;overflow-y:auto;box-shadow:0 4px 12px rgba(0,0,0,0.1);"></div>
+    </div>
+
+    <div style="margin-bottom:1rem;position:relative;">
+      <label style="display:block;font-size:0.75rem;color:#666;margin-bottom:0.25rem;">Book Title</label>
+      <input id="i-book-q" placeholder="Search by title…" autocomplete="off" oninput="bookSearch()"
+        style="width:100%;padding:0.45rem 0.7rem;border:1px solid #d1cfc9;border-radius:4px;font-size:0.95rem;font-family:'EB Garamond',Georgia,serif;background:#fafaf8;outline:none;box-sizing:border-box;" />
+      <div id="i-book-chip" style="display:none;margin-top:0.35rem;align-items:center;gap:0.4rem;font-size:0.85rem;color:#333;padding:0.3rem 0.5rem;background:#f5f4f0;border-radius:4px;">
+        <span id="i-book-label" style="flex:1;"></span>
+        <button onclick="clearBook()" style="background:none;border:none;color:#aaa;cursor:pointer;padding:0;">✕</button>
+      </div>
+      <div id="i-book-drop" style="display:none;position:absolute;left:0;right:0;top:calc(100% + 2px);background:#fff;border:1px solid #d1cfc9;border-radius:4px;z-index:50;max-height:180px;overflow-y:auto;box-shadow:0 4px 12px rgba(0,0,0,0.1);"></div>
+    </div>
+
+    <button onclick="quickIssue()"
+      style="width:100%;padding:0.5rem;background:#111;color:#fff;border:none;border-radius:4px;font-size:0.875rem;cursor:pointer;font-family:'EB Garamond',Georgia,serif;">
+      Issue
+    </button>
+    <div id="q-issue-msg" style="display:none;font-size:0.82rem;margin-top:0.6rem;padding:0.4rem 0.65rem;border-radius:4px;"></div>
+  </div>
+</div>
+
+
+<!-- ── Return Modal ────────────────────────────────────────────── -->
+<div id="return-modal" class="modal-overlay hidden">
+  <div style="background:#fff;border-radius:6px;width:100%;max-width:460px;padding:1.5rem;">
+    <div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:1rem;">
+      <h2 style="font-size:1.15rem;color:#111;">Return Book</h2>
+      <button onclick="closeReturnModal()" style="background:none;border:none;cursor:pointer;color:#aaa;font-size:1.1rem;">✕</button>
+    </div>
+
+    <!-- Member search — hidden when opened directly from a table row, since
+         that flow already knows exactly which issue is being returned. -->
+    <div id="r-member-search-block" style="margin-bottom:0.9rem;position:relative;">
+      <label style="display:block;font-size:0.75rem;color:#666;margin-bottom:0.25rem;">Member</label>
+      <input id="r-member-q" placeholder="Search by name or member code…" autocomplete="off" oninput="memberSearch('r')"
+        style="width:100%;padding:0.45rem 0.7rem;border:1px solid #d1cfc9;border-radius:4px;font-size:0.95rem;font-family:'EB Garamond',Georgia,serif;background:#fafaf8;outline:none;box-sizing:border-box;" />
+      <div id="r-member-chip" style="display:none;margin-top:0.35rem;align-items:center;gap:0.4rem;font-size:0.85rem;color:#333;padding:0.3rem 0.5rem;background:#f5f4f0;border-radius:4px;">
+        <span id="r-member-label" style="flex:1;"></span>
+        <button onclick="clearMember('r')" style="background:none;border:none;color:#aaa;cursor:pointer;padding:0;">✕</button>
+      </div>
+      <div id="r-member-drop" style="display:none;position:absolute;left:0;right:0;top:calc(100% + 2px);background:#fff;border:1px solid #d1cfc9;border-radius:4px;z-index:50;max-height:180px;overflow-y:auto;box-shadow:0 4px 12px rgba(0,0,0,0.1);"></div>
+    </div>
+
+    <!-- Active issues (for the selected/known member) -->
+    <div id="r-issues" style="display:none;border:1px solid #e5e3de;border-radius:4px;max-height:220px;overflow-y:auto;margin-bottom:0.6rem;font-size:0.875rem;"></div>
+
+    <!-- Fine confirmation -->
+    <div id="q-fine-panel" style="display:none;padding:0.6rem 0.75rem;background:#f5f4f0;border-radius:4px;font-size:0.82rem;margin-bottom:0.5rem;">
+      <span id="q-fine-msg" style="color:#333;display:block;margin-bottom:0.5rem;"></span>
+      <div style="display:flex;gap:0.4rem;">
+        <button onclick="confirmReturn(true)"
+          style="flex:1;padding:0.4rem 0.5rem;background:#111;color:#fff;border:none;border-radius:4px;font-size:0.8rem;cursor:pointer;font-family:'EB Garamond',Georgia,serif;">
+          Fine Collected — Confirm Return
         </button>
-        <button onclick="cancelFineConfirm()" style="padding:0.45rem 0.75rem;background:#fff;color:#555;border:1px solid #d1cfc9;border-radius:4px;font-size:0.875rem;cursor:pointer;font-family:'EB Garamond',Georgia,serif;">
-          Cancel
-        </button>
+        <button onclick="clearReturnFine()"
+          style="padding:0.4rem 0.75rem;background:#fff;color:#555;border:1px solid #d1cfc9;border-radius:4px;font-size:0.8rem;cursor:pointer;font-family:'EB Garamond',Georgia,serif;">Cancel</button>
       </div>
     </div>
-
-    <div id="return-result" style="display:none;margin-top:0.75rem;padding:0.5rem 0.75rem;border-radius:4px;font-size:0.875rem;"></div>
+    <div id="q-return-msg" style="display:none;font-size:0.82rem;padding:0.4rem 0.65rem;border-radius:4px;"></div>
   </div>
 </div>
-</details>
 
-<!-- Recently Returned — the past record of returns -->
-<div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:0.75rem;">
-  <h2 style="font-size:1.1rem; color:#111;">Recently Returned</h2>
-  <span id="returns-count" style="font-size:0.8rem; color:#888;"></span>
-</div>
-<div style="border:1px solid #e5e3de; border-radius:6px; overflow:hidden;">
-  <div id="returns-table" style="padding:1.25rem; font-size:0.875rem; color:#888;">Loading…</div>
-</div>
 {% endblock %}
 
 {% block scripts %}
 <script>
-async function issueBook(override = false) {
-  const el = document.getElementById('issue-result');
-  const copy_id = parseInt(document.getElementById('issue-copy-id').value);
-  const member_id = parseInt(document.getElementById('issue-member-id').value);
-  // Direct fetch so we can read the 409 reservation-hold flag and offer override.
-  const res = await fetch('/api/circulation/issue', {
-    method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ copy_id, member_id, override })
-  });
-  const data = await res.json();
-  if (res.ok) {
-    el.style.display='block'; el.style.background='#f0fdf4'; el.style.color='#166534';
-    el.textContent = 'Issued successfully.';
-    document.getElementById('issue-copy-id').value='';
-    document.getElementById('issue-member-id').value='';
-    loadActive();
-    return;
-  }
-  // Reserved for another member — let staff override at the desk.
-  if (res.status === 409 && data.reservation_hold &&
-      confirm(data.error + '\n\nIssue to this member anyway (override reservation)?')) {
-    return issueBook(true);
-  }
-  el.style.display='block'; el.style.background='#fef2f2'; el.style.color='#7f1d1d';
-  el.textContent = data.error || 'Issue failed';
+// ── Tabs ────────────────────────────────────────────────────────────
+function switchCTab(name, btn) {
+  document.getElementById('tab-active').style.display  = name === 'active'  ? '' : 'none';
+  document.getElementById('tab-returns').style.display = name === 'returns' ? '' : 'none';
+  document.querySelectorAll('.ctab').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
 }
 
-async function returnBook(fineCollected = false) {
-  const el = document.getElementById('return-result');
-  const finePanel = document.getElementById('fine-confirm');
-  el.style.display = 'none';
-
-  const payload = {
-    issue_id: parseInt(document.getElementById('return-issue-id').value),
-    condition: document.getElementById('return-condition').value,
-    notes: document.getElementById('return-notes').value,
-    fine_collected: fineCollected
-  };
-
-  const res = await fetch('/api/circulation/return', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload)
-  });
-  const data = await res.json();
-
-  if (res.status === 402 && data.fine_required) {
-    finePanel.style.display = 'block';
-    document.getElementById('return-btn').style.display = 'none';
-    const rows = [];
-
-    // Prior unpaid fines from previous loans
-    if (data.prior_fines && data.prior_fines.length) {
-      rows.push(`<span style="font-size:0.72rem;text-transform:uppercase;letter-spacing:.05em;color:#888;">Previous Unpaid Fines</span>`);
-      data.prior_fines.forEach(f => {
-        rows.push(`&nbsp;&nbsp;${f.fine_type} fine on <em>${f.title}</em> &mdash; <strong>₹${f.amount}</strong>`);
-      });
-      rows.push(`&nbsp;&nbsp;Subtotal: ₹${data.prior_total}`);
-      rows.push(`<hr style="border:none;border-top:1px solid #e5e3de;margin:0.4rem 0;">`);
-    }
-
-    // Current return fines
-    if (data.days_overdue > 0 || data.damage_fine > 0) {
-      rows.push(`<span style="font-size:0.72rem;text-transform:uppercase;letter-spacing:.05em;color:#888;">This Return</span>`);
-      if (data.days_overdue > 0)
-        rows.push(`&nbsp;&nbsp;Overdue ${data.days_overdue} day${data.days_overdue !== 1 ? 's' : ''} (due ${fmtDate(data.due_date)}) &mdash; <strong>₹${data.overdue_fine}</strong>`);
-      if (data.damage_fine > 0)
-        rows.push(`&nbsp;&nbsp;Damage fine &mdash; <strong>₹${data.damage_fine}</strong>`);
-      rows.push(`<hr style="border:none;border-top:1px solid #e5e3de;margin:0.4rem 0;">`);
-    }
-
-    rows.push(`<strong>Grand Total Due: ₹${data.grand_total}</strong>`);
-    document.getElementById('fine-breakdown').innerHTML = rows.join('<br>');
-    return;
-  }
-
-  finePanel.style.display = 'none';
-  document.getElementById('return-btn').style.display = 'block';
-
-  if (!res.ok) {
-    el.style.display = 'block'; el.style.background = '#fef2f2'; el.style.color = '#7f1d1d';
-    el.textContent = data.error || 'Request failed';
-    return;
-  }
-
-  el.style.display = 'block'; el.style.background = '#f0fdf4'; el.style.color = '#166534';
-  el.textContent = data.total_fine > 0
-    ? `Returned. ₹${data.total_fine} collected and all fines cleared.`
-    : 'Returned. No fines outstanding.';
-  document.getElementById('return-issue-id').value = '';
-  document.getElementById('return-notes').value = '';
-  loadActive();
-  loadReturns();
-}
-
-function cancelFineConfirm() {
-  document.getElementById('fine-confirm').style.display = 'none';
-  document.getElementById('return-btn').style.display = 'block';
-}
-
+// ── Active Issues table ──────────────────────────────────────────────
 async function loadActive() {
   const mid = document.getElementById('filter-member').value;
   const issues = await api('/circulation/active' + (mid ? '?member_id='+mid : ''));
+  document.getElementById('cnt-active').textContent = issues.length ? `(${issues.length})` : '';
   if (!issues.length) {
     document.getElementById('active-table').innerHTML = '<p style="text-align:center;color:#aaa;padding:2rem 0;">No active issues.</p>';
     return;
   }
+
+  // Renewal is only allowed on the due date itself — check eligibility up
+  // front for every row so the button is simply disabled (with the reason on
+  // hover) when it isn't, instead of letting staff click it and then arguing
+  // with a confirm() popup about overriding.
+  const verdicts = await Promise.all(
+    issues.map(i => api(`/circulation/renew/${i.id}/eligibility`).catch(() => ({ eligible: false, message: '' })))
+  );
+
   document.getElementById('active-table').innerHTML = `
     <table style="width:100%;border-collapse:collapse;font-size:0.875rem;">
       <thead><tr style="border-bottom:1px solid #e5e3de;">
@@ -216,7 +172,12 @@ async function loadActive() {
         ).join('')}
       </tr></thead>
       <tbody>
-        ${issues.map(i=>`
+        ${issues.map((i,idx)=>{
+          const v = verdicts[idx];
+          const renewBtn = v.eligible
+            ? `<button class="c-row-btn renew" onclick="adminRenew(${i.id})">Renew</button>`
+            : `<button class="c-row-btn renew" disabled title="${escAttr(v.message||'Not eligible for online renewal.')}">Renew</button>`;
+          return `
           <tr style="border-bottom:1px solid #f0ede8;">
             <td style="padding:0.65rem 0;color:#aaa;font-size:0.78rem;">${i.id}</td>
             <td style="padding:0.65rem 0;">
@@ -229,55 +190,40 @@ async function loadActive() {
               ${i.renewal_count ? `<br><span style="font-size:0.72rem;color:#aaa;font-weight:400;">renewed ${i.renewal_count}×</span>` : ''}
             </td>
             <td style="padding:0.65rem 0;font-size:0.8rem;text-align:right;white-space:nowrap;">
-              ${i.is_overdue?'<span style="color:#7f1d1d;">Overdue</span> ':''}
-              <button onclick="adminRenew(${i.id})" style="padding:0.25rem 0.6rem;background:#fff;color:#333;border:1px solid #d1cfc9;border-radius:4px;font-size:0.78rem;cursor:pointer;font-family:'EB Garamond',Georgia,serif;">Renew</button>
-              <button onclick="quickReturn(${i.id})" style="padding:0.25rem 0.6rem;background:#111;color:#fff;border:1px solid #111;border-radius:4px;font-size:0.78rem;cursor:pointer;font-family:'EB Garamond',Georgia,serif;">Return</button>
+              ${i.is_overdue?'<span class="c-badge overdue">Overdue</span> ':''}
+              ${renewBtn}
+              <button class="c-row-btn return" onclick="quickReturn(${i.id})">Return</button>
             </td>
           </tr>
-        `).join('')}
+        `;}).join('')}
       </tbody>
     </table>`;
 }
 
-// Jump straight to the Return form from an Active Issues row (pre-filled with
-// this issue) instead of making staff scroll down and type the issue ID by
-// hand. Overdue loans still go through the normal fine-confirmation flow in
-// returnBook() — the fine must be collected before the return completes.
-function quickReturn(issueId) {
-  document.getElementById('issue-return-details').open = true;
-  document.getElementById('return-issue-id').value = issueId;
-  document.getElementById('return-condition').value = 'Good';
-  document.getElementById('return-notes').value = '';
-  document.getElementById('fine-confirm').style.display = 'none';
-  document.getElementById('return-btn').style.display = 'block';
-  document.getElementById('return-result').style.display = 'none';
-  document.getElementById('return-issue-id').scrollIntoView({ behavior: 'smooth', block: 'center' });
-  document.getElementById('return-issue-id').focus();
-}
+function escAttr(s) { return String(s||'').replace(/"/g,'&quot;'); }
 
-async function adminRenew(issueId, override=false) {
+// No override prompt here by design: the Renew button is only ever enabled
+// when loadActive()'s up-front eligibility check passed, so this call is
+// expected to succeed. If it doesn't (race with another tab, etc.) just
+// surface the reason and refresh the row state.
+async function adminRenew(issueId) {
   try {
     const r = await api('/circulation/renew', {
       method: 'POST',
-      body: JSON.stringify({ issue_id: issueId, override })
+      body: JSON.stringify({ issue_id: issueId })
     });
     showToast(`Renewed — now due ${fmtDate(r.new_due_date)} (${r.renewals_used}/${r.max_renewals})`, 'success');
-    loadActive();
   } catch (e) {
-    // Fines can never be waived; other blocks can be overridden at the desk.
-    if (!override && !/fine/i.test(e.message) &&
-        confirm(e.message + '\n\nForce renew anyway (staff override)?')) {
-      return adminRenew(issueId, true);
-    }
     showToast(e.message, 'error');
   }
+  loadActive();
 }
 
+// ── Recently Returned table ──────────────────────────────────────────
 async function loadReturns() {
   const mid = document.getElementById('filter-member').value;
   const rows = await api('/circulation/returns?limit=100' + (mid ? '&member_id='+mid : ''));
-  document.getElementById('returns-count').textContent =
-    rows.length ? rows.length + ' record' + (rows.length!==1?'s':'') : '';
+  document.getElementById('cnt-returns').textContent = rows.length ? `(${rows.length})` : '';
   if (!rows.length) {
     document.getElementById('returns-table').innerHTML = '<p style="text-align:center;color:#aaa;padding:2rem 0;">No returns yet.</p>';
     return;
@@ -313,7 +259,236 @@ async function loadReturns() {
 }
 
 function clearFilter() { document.getElementById('filter-member').value=''; loadActive(); loadReturns(); }
-loadActive();
-loadReturns();
+
+// ── Members cache (for the Issue/Return modals' typeahead) ───────────
+let _allMembers = [];
+let _memberTimer = {};
+async function loadMembersCache() { _allMembers = await api('/members'); }
+
+// ── Modal open/close ──────────────────────────────────────────────
+function openIssueModal() {
+  clearMember('i'); clearBook();
+  document.getElementById('q-issue-msg').style.display = 'none';
+  document.getElementById('issue-modal').classList.remove('hidden');
+}
+function closeIssueModal() {
+  document.getElementById('issue-modal').classList.add('hidden');
+  clearMember('i'); clearBook();
+  document.getElementById('q-issue-msg').style.display='none';
+}
+
+// Opened two ways:
+//  - from the header button, with no args: full member search, staff pick
+//    which of that member's issues to return.
+//  - from a row's Return button, with an issueId: skips search entirely
+//    since we already know exactly which loan is being returned.
+async function openReturnModal(issueId) {
+  clearMember('r');
+  document.getElementById('q-fine-panel').style.display = 'none';
+  document.getElementById('q-return-msg').style.display = 'none';
+  document.getElementById('return-modal').classList.remove('hidden');
+
+  if (issueId) {
+    document.getElementById('r-member-search-block').style.display = 'none';
+    const box = document.getElementById('r-issues');
+    box.innerHTML = '<p style="padding:0.75rem;color:#aaa;font-size:0.875rem;">Loading…</p>';
+    box.style.display = 'block';
+    const issues = await api('/circulation/active');
+    const one = issues.find(x => x.id === issueId);
+    renderReturnIssues(one ? [one] : []);
+  } else {
+    document.getElementById('r-member-search-block').style.display = '';
+    document.getElementById('r-issues').style.display = 'none';
+  }
+}
+function closeReturnModal() {
+  document.getElementById('return-modal').classList.add('hidden');
+  clearMember('r');
+  document.getElementById('r-issues').style.display='none';
+  document.getElementById('q-fine-panel').style.display='none';
+  document.getElementById('q-return-msg').style.display='none';
+}
+
+// A row's Return button jumps straight into the return flow for that exact
+// issue — no search, no typing an ID by hand.
+function quickReturn(issueId) { openReturnModal(issueId); }
+
+// ── Member typeahead (shared by Issue + Return modals) ───────────────
+function memberSearch(prefix) {
+  clearTimeout(_memberTimer[prefix]);
+  _memberTimer[prefix] = setTimeout(() => doMemberSearch(prefix), 160);
+}
+
+function doMemberSearch(prefix) {
+  const q = document.getElementById(prefix+'-member-q').value.toLowerCase().trim();
+  const drop = document.getElementById(prefix+'-member-drop');
+  if (!q) { drop.style.display='none'; return; }
+  const hits = _allMembers.filter(m =>
+    (m.first_name+' '+m.last_name).toLowerCase().includes(q) ||
+    m.member_code.toLowerCase().includes(q)
+  ).slice(0,8);
+  if (!hits.length) { drop.style.display='none'; return; }
+  drop.innerHTML = hits.map(m=>`
+    <div onclick="selectMember('${prefix}',${m.id},'${(m.first_name+' '+m.last_name).replace(/'/g,"\\'")}','${m.member_code}','${m.status}')"
+      style="padding:0.5rem 0.75rem;cursor:pointer;border-bottom:1px solid #f0ede8;display:flex;justify-content:space-between;align-items:center;"
+      onmouseover="this.style.background='#f5f4f0'" onmouseout="this.style.background=''">
+      <span style="color:#111;font-size:0.875rem;">${m.first_name} ${m.last_name} <span style="color:#aaa;font-size:0.78rem;">${m.member_code}</span></span>
+      <span style="font-size:0.75rem;color:${m.status==='Active'?'#555':'#bbb'};">${m.status}</span>
+    </div>`).join('');
+  drop.style.display='block';
+}
+
+function selectMember(prefix, id, name, code, status) {
+  document.getElementById(prefix+'-member-drop').style.display='none';
+  document.getElementById(prefix+'-member-q').style.display='none';
+  document.getElementById(prefix+'-member-label').textContent = name+' · '+code;
+  document.getElementById(prefix+'-member-chip').style.display='flex';
+  if (prefix==='i') _iMemberId=id;
+  if (prefix==='r') { _rMemberId=id; loadMemberActiveIssues(id); }
+}
+
+function clearMember(prefix) {
+  document.getElementById(prefix+'-member-q').style.display='';
+  document.getElementById(prefix+'-member-q').value='';
+  document.getElementById(prefix+'-member-chip').style.display='none';
+  document.getElementById(prefix+'-member-drop').style.display='none';
+  if (prefix==='i') _iMemberId=null;
+  if (prefix==='r') { _rMemberId=null; document.getElementById('r-issues').style.display='none'; }
+}
+
+// ── Book typeahead (issue) ────────────────────────────────────────
+let _bookTimer, _iMemberId=null, _iCopyId=null, _rMemberId=null, _rIssueId=null, _rCondition='Good';
+
+function bookSearch() {
+  clearTimeout(_bookTimer);
+  _bookTimer = setTimeout(doBookSearch, 200);
+}
+
+async function doBookSearch() {
+  const q = document.getElementById('i-book-q').value.trim();
+  const drop = document.getElementById('i-book-drop');
+  if (q.length<2) { drop.style.display='none'; return; }
+  const books = await api('/books/search?q='+encodeURIComponent(q));
+  const avail = books.filter(b=>b.available_copies>0);
+  if (!avail.length) {
+    drop.innerHTML='<p style="padding:0.5rem 0.75rem;color:#aaa;font-size:0.82rem;">No available copies.</p>';
+    drop.style.display='block'; return;
+  }
+  drop.innerHTML = avail.slice(0,8).map(b=>`
+    <div onclick="selectBook(${b.id},'${b.title.replace(/'/g,"\\'")}')"
+      style="padding:0.5rem 0.75rem;cursor:pointer;border-bottom:1px solid #f0ede8;display:flex;justify-content:space-between;align-items:center;"
+      onmouseover="this.style.background='#f5f4f0'" onmouseout="this.style.background=''">
+      <span style="color:#111;font-size:0.875rem;">${b.title} <span style="color:#aaa;font-size:0.78rem;">— ${b.author}</span></span>
+      <span style="font-size:0.75rem;color:#555;">${b.available_copies} avail.</span>
+    </div>`).join('');
+  drop.style.display='block';
+}
+
+async function selectBook(bookId, title) {
+  document.getElementById('i-book-drop').style.display='none';
+  const copies = await api('/books/'+bookId+'/copies');
+  const copy = copies.find(c=>c.status==='Available');
+  if (!copy) { showToast('No available copies','error'); return; }
+  _iCopyId=copy.id;
+  document.getElementById('i-book-q').style.display='none';
+  document.getElementById('i-book-label').textContent=title;
+  document.getElementById('i-book-chip').style.display='flex';
+}
+
+function clearBook() {
+  _iCopyId=null;
+  document.getElementById('i-book-q').style.display='';
+  document.getElementById('i-book-q').value='';
+  document.getElementById('i-book-chip').style.display='none';
+}
+
+// ── Issue ─────────────────────────────────────────────────────────
+async function quickIssue() {
+  const msg=document.getElementById('q-issue-msg');
+  if (!_iMemberId) { msg.style.display='block';msg.style.background='#fef2f2';msg.style.color='#7f1d1d';msg.textContent='Select a member first';return; }
+  if (!_iCopyId)   { msg.style.display='block';msg.style.background='#fef2f2';msg.style.color='#7f1d1d';msg.textContent='Select a book first';return; }
+  try {
+    await api('/circulation/issue',{method:'POST',body:JSON.stringify({copy_id:_iCopyId,member_id:_iMemberId})});
+    msg.style.display='block';msg.style.background='#f0fdf4';msg.style.color='#166534';
+    msg.textContent='Issued successfully.';
+    clearMember('i'); clearBook();
+    loadActive();
+    setTimeout(()=>{ closeIssueModal(); },1200);
+  } catch(e) {
+    msg.style.display='block';msg.style.background='#fef2f2';msg.style.color='#7f1d1d';
+    msg.textContent=e.message;
+  }
+}
+
+// ── Return (member-search flow) ──────────────────────────────────
+async function loadMemberActiveIssues(memberId) {
+  const issues = await api('/circulation/active?member_id='+memberId);
+  renderReturnIssues(issues);
+}
+
+function renderReturnIssues(issues) {
+  const box=document.getElementById('r-issues');
+  if (!issues.length) {
+    box.innerHTML='<p style="padding:0.75rem;color:#aaa;font-size:0.875rem;">No active issues.</p>';
+    box.style.display='block'; return;
+  }
+  box.innerHTML=issues.map(i=>`
+    <div style="display:flex;align-items:center;justify-content:space-between;padding:0.6rem 0.75rem;border-bottom:1px solid #f0ede8;gap:0.75rem;">
+      <div style="flex:1;min-width:0;">
+        <p style="font-size:0.875rem;color:#111;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${i.title}</p>
+        <p style="font-size:0.75rem;color:${i.is_overdue?'#b91c1c':'#aaa'};margin-top:0.1rem;">Due ${fmtDate(i.due_date)}${i.is_overdue?' · overdue':''}</p>
+      </div>
+      <div style="display:flex;gap:0.4rem;align-items:center;flex-shrink:0;">
+        <select id="cond-${i.id}"
+          style="padding:0.3rem 0.4rem;border:1px solid #d1cfc9;border-radius:4px;font-size:0.78rem;font-family:'EB Garamond',Georgia,serif;background:#fafaf8;">
+          <option>Good</option><option>Fair</option><option>Poor</option>
+        </select>
+        <button onclick="startReturn(${i.id})"
+          style="padding:0.3rem 0.7rem;background:#111;color:#fff;border:none;border-radius:4px;font-size:0.78rem;cursor:pointer;font-family:'EB Garamond',Georgia,serif;">
+          Return
+        </button>
+      </div>
+    </div>`).join('');
+  box.style.display='block';
+}
+
+function startReturn(issueId) {
+  _rIssueId=issueId;
+  _rCondition=document.getElementById('cond-'+issueId).value;
+  confirmReturn(false);
+}
+
+async function confirmReturn(fineCollected=false) {
+  const msg=document.getElementById('q-return-msg');
+  const fp=document.getElementById('q-fine-panel');
+  msg.style.display='none';
+  const res=await fetch('/api/circulation/return',{
+    method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({issue_id:_rIssueId,condition:_rCondition,fine_collected:fineCollected})
+  });
+  const data=await res.json();
+  if (res.status===402&&data.fine_required) {
+    const parts=[];
+    if (data.days_overdue>0) parts.push(`${data.days_overdue} days overdue — ₹${data.overdue_fine}`);
+    if (data.damage_fine>0) parts.push(`Damage — ₹${data.damage_fine}`);
+    parts.push(`Total: ₹${data.total_fine}`);
+    document.getElementById('q-fine-msg').textContent=parts.join(' · ');
+    fp.style.display='block'; return;
+  }
+  fp.style.display='none';
+  msg.style.display='block';
+  if (!res.ok) {
+    msg.style.background='#fef2f2';msg.style.color='#7f1d1d';msg.textContent=data.error||'Failed';
+  } else {
+    msg.style.background='#f0fdf4';msg.style.color='#166534';
+    msg.textContent=data.total_fine>0?`Returned. ₹${data.total_fine} collected.`:'Returned. No fine.';
+    loadActive(); loadReturns();
+    setTimeout(()=>{ closeReturnModal(); },1200);
+  }
+}
+
+function clearReturnFine() { document.getElementById('q-fine-panel').style.display='none'; }
+
+loadActive(); loadReturns(); loadMembersCache();
 </script>
 {% endblock %}

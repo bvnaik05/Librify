@@ -47,10 +47,10 @@
 
 <!-- Donate Modal -->
 <div id="donate-modal" class="modal-overlay hidden">
-  <div style="background:#fff;border-radius:6px;width:100%;max-width:400px;padding:2rem;max-height:90vh;overflow-y:auto;">
-    <h2 style="font-size:1.2rem;margin-bottom:1.25rem;">Record Donation</h2>
+  <div style="background:#fff;border-radius:6px;width:100%;max-width:380px;padding:1.4rem;">
+    <h2 style="font-size:1.1rem;margin-bottom:0.85rem;">Record Donation</h2>
     <div id="donate-fields"></div>
-    <div style="display:flex;gap:0.5rem;justify-content:flex-end;margin-top:1rem;">
+    <div style="display:flex;gap:0.5rem;justify-content:flex-end;margin-top:0.75rem;">
       <button onclick="closeModal('donate-modal')" style="padding:0.45rem 1rem;background:#f5f4f0;color:#333;border:1px solid #d1cfc9;border-radius:4px;font-size:0.875rem;cursor:pointer;font-family:'EB Garamond',Georgia,serif;">Cancel</button>
       <button onclick="submitDonation()" style="padding:0.45rem 1rem;background:#111;color:#fff;border:none;border-radius:4px;font-size:0.875rem;cursor:pointer;font-family:'EB Garamond',Georgia,serif;">Record</button>
     </div>
@@ -59,10 +59,10 @@
 
 <!-- Purchase Modal -->
 <div id="purchase-modal" class="modal-overlay hidden">
-  <div style="background:#fff;border-radius:6px;width:100%;max-width:400px;padding:2rem;">
-    <h2 style="font-size:1.2rem;margin-bottom:1.25rem;">Record Purchase</h2>
+  <div style="background:#fff;border-radius:6px;width:100%;max-width:380px;padding:1.4rem;">
+    <h2 style="font-size:1.1rem;margin-bottom:0.85rem;">Record Purchase</h2>
     <div id="purchase-fields"></div>
-    <div style="display:flex;gap:0.5rem;justify-content:flex-end;margin-top:1rem;">
+    <div style="display:flex;gap:0.5rem;justify-content:flex-end;margin-top:0.75rem;">
       <button onclick="closeModal('purchase-modal')" style="padding:0.45rem 1rem;background:#f5f4f0;color:#333;border:1px solid #d1cfc9;border-radius:4px;font-size:0.875rem;cursor:pointer;font-family:'EB Garamond',Georgia,serif;">Cancel</button>
       <button onclick="submitPurchase()" style="padding:0.45rem 1rem;background:#111;color:#fff;border:none;border-radius:4px;font-size:0.875rem;cursor:pointer;font-family:'EB Garamond',Georgia,serif;">Record</button>
     </div>
@@ -71,9 +71,9 @@
 
 <!-- Discard Modal -->
 <div id="discard-modal" class="modal-overlay hidden">
-  <div style="background:#fff;border-radius:6px;width:100%;max-width:420px;padding:2rem;">
-    <h2 style="font-size:1.2rem;margin-bottom:0.5rem;">Discard a Book Copy</h2>
-    <p style="font-size:0.8rem;color:#888;margin-bottom:1.25rem;">
+  <div style="background:#fff;border-radius:6px;width:100%;max-width:400px;padding:1.4rem;">
+    <h2 style="font-size:1.1rem;margin-bottom:0.4rem;">Discard a Book Copy</h2>
+    <p style="font-size:0.78rem;color:#888;margin-bottom:0.85rem;">
       Admin action. One available copy of the selected book will be removed from circulation automatically — worst condition first.
     </p>
 
@@ -116,15 +116,15 @@
 {% block scripts %}
 <script>
 const INP = (label, id, extra='', type='text') =>
-  `<div style="margin-bottom:0.75rem;">
-    <label style="display:block;font-size:0.75rem;color:#666;margin-bottom:0.25rem;">${label}</label>
-    <input id="${id}" type="${type}" ${extra} style="width:100%;padding:0.45rem 0.7rem;border:1px solid #d1cfc9;border-radius:4px;font-size:0.95rem;font-family:'EB Garamond',Georgia,serif;background:#fafaf8;outline:none;" />
+  `<div style="margin-bottom:0.55rem;">
+    <label style="display:block;font-size:0.72rem;color:#666;margin-bottom:0.2rem;">${label}</label>
+    <input id="${id}" type="${type}" ${extra} style="width:100%;padding:0.35rem 0.6rem;border:1px solid #d1cfc9;border-radius:4px;font-size:0.9rem;font-family:'EB Garamond',Georgia,serif;background:#fafaf8;outline:none;" />
   </div>`;
 
 const SEL = (label, id, opts) =>
-  `<div style="margin-bottom:0.75rem;">
-    <label style="display:block;font-size:0.75rem;color:#666;margin-bottom:0.25rem;">${label}</label>
-    <select id="${id}" style="width:100%;padding:0.45rem 0.7rem;border:1px solid #d1cfc9;border-radius:4px;font-size:0.95rem;font-family:'EB Garamond',Georgia,serif;background:#fafaf8;">${opts}</select>
+  `<div style="margin-bottom:0.55rem;">
+    <label style="display:block;font-size:0.72rem;color:#666;margin-bottom:0.2rem;">${label}</label>
+    <select id="${id}" style="width:100%;padding:0.35rem 0.6rem;border:1px solid #d1cfc9;border-radius:4px;font-size:0.9rem;font-family:'EB Garamond',Georgia,serif;background:#fafaf8;">${opts}</select>
   </div>`;
 
 document.getElementById('donate-fields').innerHTML =

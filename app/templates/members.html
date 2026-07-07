@@ -103,8 +103,15 @@ function setStatus(status, btn) {
   renderMembers();
 }
 
+// Status precedence for the "All" tab — active members are what staff act on
+// most, expired ones are the least urgent, so that's the natural reading order.
+const STATUS_ORDER = { 'Active': 0, 'Suspended': 1, 'Expired': 2 };
+
 function renderMembers() {
-  const members = _statusFilter ? _allMembers.filter(m => m.status === _statusFilter) : _allMembers;
+  const members = _statusFilter
+    ? _allMembers.filter(m => m.status === _statusFilter)
+    : [..._allMembers].sort((a, b) =>
+        (STATUS_ORDER[a.status] ?? 99) - (STATUS_ORDER[b.status] ?? 99));
   if (!members.length) {
     document.getElementById('members-table').innerHTML = '<p style="text-align:center;color:#aaa;padding:2rem 0;">No members found.</p>';
     return;

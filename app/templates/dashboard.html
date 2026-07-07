@@ -42,6 +42,12 @@
   .appr-btn { padding:0.35rem 0.9rem; border-radius:999px; font-size:0.8rem; font-weight:600; cursor:pointer; border:1px solid transparent; }
   .appr-approve { background:#14231d; color:#fff; }
   .appr-reject { background:#fff; color:#8a8a8a; border-color:#e0ddd5; }
+  .attn-grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(190px, 1fr)); gap:0.75rem; padding:1.1rem; }
+  .attn-card { border:1px solid #f0ede8; border-radius:6px; padding:0.85rem 0.9rem; background:#fff; }
+  .attn-card .attn-days { font-size:1.3rem; font-weight:700; color:#b91c1c; line-height:1; }
+  .attn-card .attn-days-lbl { font-size:0.68rem; color:#b91c1c; text-transform:uppercase; letter-spacing:0.04em; margin-top:0.15rem; }
+  .attn-card .attn-name { font-size:0.85rem; color:#222; font-weight:600; margin-top:0.6rem; }
+  .attn-card .attn-book { font-size:0.78rem; color:#999; margin-top:0.1rem; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   .stat-card { background:#fff; padding:1.15rem 1.4rem; cursor:pointer; transition:background 0.12s; text-align:left; border:none; font-family:inherit; }
   .stat-card:hover { background:#faf9f7; }
   .stat-card .s-label { font-size:0.7rem; color:#888; letter-spacing:0.06em; text-transform:uppercase; margin-bottom:0.4rem; display:flex; align-items:center; justify-content:space-between; }
@@ -51,7 +57,8 @@
   .stat-card .s-sub { font-size:0.72rem; color:#aaa; margin-top:0.3rem; }
 </style>
 
-<!-- Summary — each card drills into its detail page -->
+<!-- Summary — essential KPIs, each a straight link into its own detail page
+     (no in-page tables duplicating what those pages already show). -->
 <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:1px;background:#e5e3de;border:1px solid #e5e3de;border-radius:6px;overflow:hidden;margin-bottom:2rem;">
   <button class="stat-card" onclick="location.href='/books'">
     <div class="s-label">Titles <span class="arrow">→</span></div>
@@ -68,10 +75,15 @@
     <div class="s-value" id="s-issued">—</div>
     <div class="s-sub">currently issued</div>
   </button>
-  <button class="stat-card" onclick="document.getElementById('overdue-anchor').scrollIntoView({behavior:'smooth'})">
-    <div class="s-label">Overdue <span class="arrow">↓</span></div>
+  <button class="stat-card" onclick="location.href='/circulation'">
+    <div class="s-label">Overdue <span class="arrow">→</span></div>
     <div class="s-value" id="s-overdue" style="color:#b91c1c;">—</div>
     <div class="s-sub" id="s-overdue-sub">—</div>
+  </button>
+  <button class="stat-card" onclick="location.href='/fines'">
+    <div class="s-label">Unpaid Fines <span class="arrow">→</span></div>
+    <div class="s-value" id="s-fines">—</div>
+    <div class="s-sub" id="s-fines-sub">—</div>
   </button>
   <button class="stat-card" onclick="location.href='/members'">
     <div class="s-label">Members <span class="arrow">→</span></div>
@@ -83,25 +95,21 @@
     <div class="s-value" id="s-reservations">—</div>
     <div class="s-sub" id="s-reservations-sub">holds outstanding</div>
   </button>
-  <button class="stat-card" onclick="location.href='/fines'">
-    <div class="s-label">Unpaid Fines <span class="arrow">→</span></div>
-    <div class="s-value" id="s-fines">—</div>
-    <div class="s-sub" id="s-fines-sub">—</div>
-  </button>
-  <button class="stat-card" onclick="location.href='/audit'">
-    <div class="s-label">Activity <span class="arrow">→</span></div>
-    <div class="s-value" id="s-audit">—</div>
-    <div class="s-sub">events logged</div>
+  <button class="stat-card" onclick="location.href='/circulation'">
+    <div class="s-label">Today <span class="arrow">→</span></div>
+    <div class="s-value" id="s-today">—</div>
+    <div class="s-sub" id="s-today-sub">issued · returned</div>
   </button>
 </div>
 
-<!-- Overdue table -->
-<div id="overdue-anchor" style="margin-bottom:0.75rem;display:flex;align-items:baseline;justify-content:space-between;scroll-margin-top:1rem;">
-  <h2 style="font-size:1.1rem;color:#111;">Overdue Loans &amp; Unpaid Fines</h2>
-  <span id="overdue-count" style="font-size:0.8rem;color:#888;">—</span>
-</div>
-<div style="border:1px solid #e5e3de;border-radius:6px;overflow:hidden;">
-  <div id="overdue-table" style="padding:1.25rem;font-size:0.875rem;color:#888;">Loading…</div>
+<!-- ── Needs Attention — a short, capped preview (not a full duplicate
+     table), just enough to act on before clicking through to Circulation. ── -->
+<div id="attention" style="display:none;border:1px solid #e5e3de;background:#fff;border-radius:6px;margin-bottom:2rem;overflow:hidden;">
+  <div style="display:flex;align-items:center;justify-content:space-between;padding:0.85rem 1.1rem;border-bottom:1px solid #f0ede8;">
+    <b style="color:#111;font-size:0.95rem;">Needs attention — most overdue</b>
+    <a href="/circulation" style="font-size:0.8rem;color:#888;text-decoration:none;">View all in Circulation →</a>
+  </div>
+  <div id="attention-list" class="attn-grid"></div>
 </div>
 
 
@@ -189,16 +197,14 @@
 
 {% block scripts %}
 <script>
-// ── Stats & Overdue ───────────────────────────────────────────────
+// ── Stats ───────────────────────────────────────────────────────────
 async function loadStats() {
-  const [s, reservations, log] = await Promise.all([
+  const [s, reservations] = await Promise.all([
     api('/stats'),
     api('/reservations').catch(() => []),
-    api('/users/audit-log?page=1&limit=1').catch(() => ({ total: null })),
   ]);
   document.getElementById('s-books').textContent = s.total_books;
   document.getElementById('s-copies').textContent = s.total_copies + ' copies total';
-  document.getElementById('s-available').textContent = s.available_copies;
   document.getElementById('s-issued').textContent = s.issued_copies;
   document.getElementById('s-overdue').textContent = s.active_overdue;
   document.getElementById('s-overdue-sub').textContent =
@@ -214,74 +220,32 @@ async function loadStats() {
   document.getElementById('s-fines-sub').textContent =
     s.unpaid_fine_members + ' member' + (s.unpaid_fine_members !== 1 ? 's' : '') + ' owe';
 
-  document.getElementById('s-audit').textContent =
-    log.total != null ? log.total.toLocaleString('en-GB') : '—';
+  document.getElementById('s-available').textContent = s.available_copies;
+
+  document.getElementById('s-today').textContent = s.issued_today + s.returned_today;
+  document.getElementById('s-today-sub').textContent =
+    s.issued_today + ' issued · ' + s.returned_today + ' returned';
 }
 
-const TH = t => `<th style="text-align:left;padding:0 0 0.5rem;font-weight:500;color:#555;font-size:0.72rem;letter-spacing:0.04em;text-transform:uppercase;">${t}</th>`;
-const SEC = (label, count) => `<p style="font-size:0.72rem;letter-spacing:0.06em;text-transform:uppercase;color:#aaa;padding:0.75rem 0 0.4rem;">${label} (${count})</p>`;
-
-async function loadOverdue() {
-  const [active, fines] = await Promise.all([
-    api('/overdue'),
-    api('/circulation/fines?status=Unpaid')
-  ]);
-  const total = active.length + fines.length;
-  document.getElementById('overdue-count').textContent = total + ' record' + (total!==1?'s':'');
-  if (!total) {
-    document.getElementById('overdue-table').innerHTML =
-      '<p style="text-align:center;color:#aaa;padding:2rem 0;font-size:0.875rem;">All clear.</p>';
-    return;
-  }
-
-  const daysBetween = (a, b) => Math.round((new Date(b+'T00:00:00') - new Date(a+'T00:00:00')) / 86400000);
-
-  const rows = [
-    ...active.map(r => ({
-      member: r.first_name + ' ' + r.last_name,
-      member_code: r.member_code,
-      title: r.title,
-      due_date: r.due_date,
-      days_late: Math.floor(r.days_overdue),
-      fine_type: 'On loan (accruing)',
-      amount: r.accruing_fine,         // projected — billed only once the book is returned
-      escalation: r.escalation         // Overdue / Final notice / Suspended
-    })),
-    ...fines.map(f => ({
-      member: f.first_name + ' ' + f.last_name,
-      member_code: f.member_code,
-      title: f.title,
-      due_date: f.due_date,
-      days_late: f.due_date && f.return_date ? Math.max(0, daysBetween(f.due_date, f.return_date)) : null,
-      fine_type: f.fine_type,
-      amount: f.amount,
-      escalation: null
-    }))
-  ];
-
-  const escBadge = (e) => {
-    if (!e) return '';
-    const colors = { 'Suspended': '#7f1d1d', 'Final notice': '#b45309', 'Overdue': '#888' };
-    const bg     = { 'Suspended': '#fef2f2', 'Final notice': '#fffbeb', 'Overdue': '#f5f4f0' };
-    return `<span style="font-size:0.68rem;padding:0.1rem 0.45rem;border-radius:20px;color:${colors[e]||'#888'};background:${bg[e]||'#f5f4f0'};">${e}</span>`;
-  };
-
-  document.getElementById('overdue-table').innerHTML = `
-    <table style="width:100%;border-collapse:collapse;font-size:0.875rem;">
-      <thead><tr style="border-bottom:1px solid #e5e3de;">
-        ${['Member','Book','Due Date','Days Late','Type','Fine'].map(TH).join('')}
-      </tr></thead>
-      <tbody>${rows.map(r=>`
-        <tr style="border-bottom:1px solid #f0ede8;">
-          <td style="padding:0.6rem 0;">${r.member}<br><span style="font-size:0.75rem;color:#aaa;">${r.member_code}</span></td>
-          <td style="padding:0.6rem 0;color:#555;">${r.title}</td>
-          <td style="padding:0.6rem 0;color:#b91c1c;">${fmtDate(r.due_date)}</td>
-          <td style="padding:0.6rem 0;font-weight:500;color:#111;">${r.days_late != null ? r.days_late : '—'}</td>
-          <td style="padding:0.6rem 0;color:#888;">${r.fine_type} ${escBadge(r.escalation)}</td>
-          <td style="padding:0.6rem 0;font-weight:500;color:#111;">${r.amount != null ? '₹'+r.amount.toFixed(0) : '—'}</td>
-        </tr>`).join('')}
-      </tbody>
-    </table>`;
+// ── Needs Attention (top overdue loans) ────────────────────────────
+async function loadAttention() {
+  let overdue;
+  try { overdue = await api('/overdue'); } catch (e) { return; }
+  const box = document.getElementById('attention');
+  const list = document.getElementById('attention-list');
+  if (!overdue.length) { box.style.display = 'none'; return; }
+  box.style.display = '';
+  const top = [...overdue].sort((a, b) => b.days_overdue - a.days_overdue).slice(0, 5);
+  list.innerHTML = top.map(o => {
+    const days = Math.floor(o.days_overdue);
+    return `
+    <div class="attn-card">
+      <div class="attn-days">${days}</div>
+      <div class="attn-days-lbl">day${days !== 1 ? 's' : ''} late</div>
+      <div class="attn-name">${o.first_name} ${o.last_name}</div>
+      <div class="attn-book">${o.title}</div>
+    </div>`;
+  }).join('');
 }
 
 // ── Members cache ─────────────────────────────────────────────────
@@ -418,7 +382,7 @@ async function quickIssue() {
     msg.style.display='block';msg.style.background='#f0fdf4';msg.style.color='#166534';
     msg.textContent='Issued successfully.';
     clearMember('i'); clearBook();
-    loadOverdue(); loadStats();
+    loadStats(); loadAttention();
     setTimeout(()=>{ closeIssueModal(); },1500);
   } catch(e) {
     msg.style.display='block';msg.style.background='#fef2f2';msg.style.color='#7f1d1d';
@@ -485,7 +449,7 @@ async function confirmReturn(fineCollected=false) {
     msg.style.background='#f0fdf4';msg.style.color='#166534';
     msg.textContent=data.total_fine>0?`Returned. Rs ${data.total_fine} collected.`:'Returned. No fine.';
     loadActiveIssues(_rMemberId);
-    loadOverdue(); loadStats();
+    loadStats(); loadAttention();
     setTimeout(()=>{ msg.style.display='none'; },3000);
   }
 }
@@ -522,10 +486,10 @@ async function decideMember(id, action) {
   const res = await fetch(`/api/members/${id}/${action}`, { method: 'POST', headers: { 'Content-Type': 'application/json' } });
   if (!res.ok) { const d = await res.json().catch(()=>({})); alert(d.error || 'Action failed'); return; }
   loadPending();
-  loadStats();
+  loadStats(); loadAttention();
   if (window.refreshMembersBadge) window.refreshMembersBadge();
 }
 
-loadStats(); loadOverdue(); loadMembers(); loadPending();
+loadStats(); loadAttention(); loadMembers(); loadPending();
 </script>
 {% endblock %}
