@@ -130,7 +130,7 @@ export class StrandsGame {
 
   _onCommit(path) {
     const word = path.map(p => this.data.grid[p.r][p.c]).join('');
-    const entry = matchEntry(path, this.entries);
+    const entry = matchEntry(path, this.entries, this.data.grid);
     const tip = path[path.length - 1];
 
     if (entry && !this.found.has(entry.word)) {

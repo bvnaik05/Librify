@@ -27,6 +27,20 @@ GRID_W, GRID_H = 6, 8
 _VOWELS = 'AAEEIIOOUU'
 _CONSONANTS = 'BCDFGHJKLMNPQRSTVWXYZ'
 
+# Short, generic filler words used to soak up any board cells left over once the
+# theme words and spangram are placed — so every tile spells something real
+# instead of a random, unusable letter.
+_FILLER_WORDS = [
+    'CAT', 'DOG', 'SUN', 'SEA', 'TREE', 'LEAF', 'BIRD', 'FISH', 'STAR', 'MOON',
+    'RAIN', 'WIND', 'FIRE', 'SNOW', 'LAKE', 'HILL', 'ROAD', 'GATE', 'DOOR', 'ROOM',
+    'LAMP', 'BOOK', 'PAGE', 'WORD', 'TALE', 'SONG', 'TUNE', 'BELL', 'ROSE', 'VINE',
+    'CORN', 'RICE', 'MILK', 'HAND', 'FOOT', 'HEAD', 'EYES', 'RIVER', 'STONE', 'CLOUD',
+    'BREAD', 'HONEY', 'APPLE', 'GRAPE', 'CHAIR', 'TABLE', 'CANDLE', 'WINTER', 'SUMMER',
+]
+# Last-resort 2-letter real words for the odd 1-2 cell gap the words above can't
+# reach (isolated corners) — still a real word, never a bare random letter.
+_FILLER_WORDS_SHORT = ['AN', 'TO', 'OF', 'IN', 'AT', 'ON', 'IS', 'IT', 'OR', 'BY', 'SO', 'GO', 'NO', 'UP']
+
 
 # ── Deterministic RNG ──────────────────────────────────────────────────────
 
@@ -42,10 +56,12 @@ def _clean(word):
 # ── Placement primitives ───────────────────────────────────────────────────
 
 def _neighbours(rng, r, c, w, h):
+    # Orthogonal moves only (no diagonals). Diagonal snaking let two unrelated
+    # words' paths cross through the same 2x2 block, which read as one word
+    # visually overlapping another — confusing, and no worse a puzzle without it.
     opts = [(r + dr, c + dc)
-            for dr in (-1, 0, 1) for dc in (-1, 0, 1)
-            if not (dr == 0 and dc == 0)
-            and 0 <= r + dr < h and 0 <= c + dc < w]
+            for dr, dc in ((-1, 0), (1, 0), (0, -1), (0, 1))
+            if 0 <= r + dr < h and 0 <= c + dc < w]
     rng.shuffle(opts)
     return opts
 
@@ -140,6 +156,33 @@ def generate(date_str):
                 placements[word] = p
             if not ok:
                 continue
+
+            # Soak up leftover cells with more real (non-theme) words rather
+            # than lone random letters, so nothing on the board is unusable.
+            # Several passes: placing a word can open up new isolated gaps that
+            # a *different*, shorter word now fits into.
+            def _empty_remains():
+                return any(grid[r][c] is None for r in range(GRID_H) for c in range(GRID_W))
+
+            for _pass in range(3):
+                if not _empty_remains():
+                    break
+                candidates = list(_FILLER_WORDS)
+                rng.shuffle(candidates)
+                for fw in candidates:
+                    if not _empty_remains():
+                        break
+                    _place_word(rng, grid, fw, GRID_W, GRID_H)
+
+            while _empty_remains():
+                placed_any = False
+                for fw in _FILLER_WORDS_SHORT:
+                    if not _empty_remains():
+                        break
+                    if _place_word(rng, grid, fw, GRID_W, GRID_H):
+                        placed_any = True
+                if not placed_any:
+                    break
 
             for r in range(GRID_H):
                 for c in range(GRID_W):

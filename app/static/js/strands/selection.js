@@ -5,11 +5,6 @@ export function adjacent(a, b) {
   return Math.max(Math.abs(a.r - b.r), Math.abs(a.c - b.c)) === 1;
 }
 
-function sameCells(path, cells) {
-  if (path.length !== cells.length) return false;
-  return path.every((p, i) => p.r === cells[i][0] && p.c === cells[i][1]);
-}
-
 export class Selection {
   constructor() { this.path = []; }
 
@@ -38,11 +33,13 @@ export class Selection {
   word(grid) { return this.path.map(p => grid[p.r][p.c]).join(''); }
 }
 
-// Does a completed path match a theme entry (in either direction)? Returns the
-// entry, so exactly one placement counts — no accidental filler collisions.
-export function matchEntry(path, entries) {
-  for (const e of entries) {
-    if (sameCells(path, e.cells) || sameCells([...path].reverse(), e.cells)) return e;
-  }
-  return null;
+// Does a completed path spell a theme word (in either direction)? Matched by
+// the letters actually traced, not by the word's original placement — so when
+// a word repeats a letter (e.g. ASSASSIN's three S's), any valid adjacent path
+// that spells it correctly counts, regardless of which same-letter tile you
+// stepped through.
+export function matchEntry(path, entries, grid) {
+  const word = path.map(p => grid[p.r][p.c]).join('');
+  const reversed = [...word].reverse().join('');
+  return entries.find(e => e.word === word || e.word === reversed) || null;
 }

@@ -64,11 +64,13 @@
   .owned-chip { display:inline-block; background:#f0ede8; border-radius:8px; padding:0.25rem 0.6rem; margin:0.2rem 0.2rem 0 0; font-size:0.75rem; }
 
   /* ── Game overlay ── */
-  .game-overlay { position:fixed; inset:0; z-index:60; background:rgba(10,10,10,.55);
+  .game-overlay { position:fixed; inset:0; z-index:60; height:100vh; height:100dvh;
+    background:rgba(10,10,10,.55);
     -webkit-backdrop-filter:blur(4px); backdrop-filter:blur(4px);
     display:none; align-items:center; justify-content:center; padding:1rem; }
   .game-overlay.show { display:flex; }
   .game-panel { background:#fff; border-radius:18px; width:100%; max-width:460px; padding:1.5rem;
+    max-height:90vh; overflow-y:auto;
     position:relative; animation:panelIn .28s var(--ease); }
   .game-close { position:absolute; top:12px; right:14px; border:none; background:transparent; font-size:1.1rem;
     color:#bbb; cursor:pointer; }
@@ -168,6 +170,19 @@
 
   @media (max-width:620px) {
     .wp-games, .voucher-grid { grid-template-columns:1fr; }
+  }
+
+  /* Small screens: the game modal must never overflow the viewport. */
+  @media (max-width:480px) {
+    .game-overlay { padding:0.5rem; align-items:stretch; }
+    .game-panel, .game-panel.ooo { max-width:100%; max-height:96vh; padding:1.1rem 0.9rem; border-radius:14px; }
+    .ooo-card { padding:1.1rem 0.9rem; min-height:88px; }
+    .ooo-question { font-size:1rem; }
+    .ooo-grid { grid-template-columns:1fr; gap:0.55rem; margin:0.85rem 0 0.25rem; }
+    .ooo-opt { padding:0.75rem 0.7rem; min-height:auto; font-size:0.86rem; }
+    .ooo-top { flex-wrap:wrap; gap:0.5rem; }
+    .ooo-ring-wrap { width:100px; height:100px; }
+    .ooo-ring-wrap svg { width:100px; height:100px; }
   }
 </style>
 
