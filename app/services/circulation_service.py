@@ -123,7 +123,8 @@ def check_renewal_eligibility(issue_id, allow_override=False):
     Rules (in priority order):
       1. The loan must exist and still be active.
       2. Unpaid fines block renewal — never waived, never overridable.
-      3. Overdue loans cannot be renewed online (member must visit the desk).
+      3. Self-service renewal is only allowed on the due date itself — not
+         before, not after (member must visit the desk in either case).
       4. A book with unmet holds/reservations cannot be renewed.
       5. The renewal cap (max_renewals) must not be exhausted.
 
@@ -166,12 +167,18 @@ def check_renewal_eligibility(issue_id, allow_override=False):
         return deny('unpaid_fines',
                     f"Outstanding fines of ₹{total:.0f} must be cleared before renewing.")
 
-    # 3. Overdue — overridable at the desk.
+    # 3. Self-service renewal is only allowed on the due date — overridable at the desk.
     if today > due_date and not allow_override:
         overdue_days = (today - due_date).days
         return deny('overdue',
                     f"This loan is {overdue_days} day{'s' if overdue_days != 1 else ''} "
                     f"overdue and cannot be renewed online. Please return it at the library.")
+
+    if today < due_date and not allow_override:
+        days_early = (due_date - today).days
+        return deny('too_early',
+                    f"This loan isn't due for {days_early} more day{'s' if days_early != 1 else ''}. "
+                    f"Self-service renewal opens on the due date ({due_date.isoformat()}).")
 
     # 4. Reservations — another member is waiting on this title. Overridable at the desk.
     holds = reservation_service.outstanding_demand(book_id)
