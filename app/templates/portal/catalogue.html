@@ -123,7 +123,10 @@ const escA = s => String(s||'').replace(/'/g,"\\'").replace(/"/g,'&quot;');
 function coverUrl(b) {
   if (b.cover_id) return `https://covers.openlibrary.org/b/id/${b.cover_id}-M.jpg`;
   const isbn = String(b.isbn||'').replace(/[^0-9Xx]/g, '');
-  return isbn ? `https://covers.openlibrary.org/b/isbn/${isbn}-M.jpg?default=false` : '';
+  // Only a real 10/13-digit ISBN is worth a lookup — internal synthetic ids
+  // (e.g. "LB...") never resolve and just waste a round trip.
+  return (isbn.length === 10 || isbn.length === 13)
+    ? `https://covers.openlibrary.org/b/isbn/${isbn}-M.jpg?default=false` : '';
 }
 // Deterministic hue per title so each book gets a stable, distinct cover colour.
 function hue(s) { let h = 0; for (const c of String(s)) h = (h * 31 + c.charCodeAt(0)) >>> 0; return h % 360; }
