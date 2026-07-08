@@ -99,7 +99,11 @@ function render() {
 }
 
 async function cancelRes(id) {
-  if (!confirm('Cancel this reservation? If a copy is held, it passes to the next member in the queue.')) return;
+  if (!await confirmDialog({
+    title: 'Cancel reservation?',
+    text: 'If a copy is held, it passes to the next member in the queue.',
+    confirmText: 'Cancel reservation', danger: true
+  })) return;
   try {
     await api('/reservations/' + id + '/cancel', { method: 'POST' });
     showToast('Reservation cancelled');

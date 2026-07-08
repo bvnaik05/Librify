@@ -359,7 +359,11 @@ function renderVouchers(sum) {
 }
 
 async function redeem(tier) {
-  if (!confirm(`Redeem a ${tier} voucher for ₹${window._tiers[tier].credit} off your fines?`)) return;
+  if (!await confirmDialog({
+    title: `Redeem ${tier} voucher?`,
+    text: `This will take ₹${window._tiers[tier].credit} off your fines.`,
+    confirmText: 'Redeem'
+  })) return;
   try {
     const r = await papi('/api/wordplay/redeem', { method:'POST', body: JSON.stringify({ tier }) });
     if (r.applied_to_fines > 0)

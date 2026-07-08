@@ -111,6 +111,20 @@
     </div>
   </div>
 </div>
+
+<!-- Discard confirmation (replaces native confirm()); sits above the discard modal -->
+<div id="confirm-discard-modal" class="modal-overlay hidden" style="z-index:60;">
+  <div style="background:#fff;border-radius:8px;width:100%;max-width:380px;padding:1.5rem;">
+    <h2 style="font-size:1.1rem;color:#111;margin-bottom:0.5rem;">Discard this copy?</h2>
+    <p id="confirm-discard-text" style="font-size:0.88rem;color:#666;line-height:1.5;margin-bottom:1.25rem;"></p>
+    <div style="display:flex;gap:0.5rem;justify-content:flex-end;">
+      <button id="confirm-discard-no"
+        style="padding:0.45rem 1rem;background:#fff;color:#555;border:1px solid #d1cfc9;border-radius:999px;font-size:0.85rem;cursor:pointer;font-family:'EB Garamond',Georgia,serif;">Cancel</button>
+      <button id="confirm-discard-yes"
+        style="padding:0.45rem 1rem;background:#7f1d1d;color:#fff;border:none;border-radius:999px;font-size:0.85rem;font-weight:600;cursor:pointer;font-family:'EB Garamond',Georgia,serif;">Discard Copy</button>
+    </div>
+  </div>
+</div>
 {% endblock %}
 
 {% block scripts %}
@@ -276,7 +290,8 @@ async function submitDiscard() {
   const bookId = document.getElementById('disc-book-id').value;
   if (!bookId) { showToast('Please select a book first', 'error'); return; }
   const label = document.getElementById('disc-selected-label').textContent;
-  if (!confirm(`Discard one copy of "${label.split(' — ')[0]}"?`)) return;
+  const ok = await confirmDiscard(label.split(' — ')[0]);
+  if (!ok) return;
   try {
     await api('/acquisition/discard', { method:'POST', body: JSON.stringify({
       book_id: parseInt(bookId),
@@ -290,6 +305,32 @@ async function submitDiscard() {
     showToast('Copy discarded');
     loadDiscards();
   } catch(e) { showToast(e.message, 'error'); }
+}
+
+// Promise-based discard confirmation — resolves true if confirmed.
+function confirmDiscard(bookTitle) {
+  const overlay = document.getElementById('confirm-discard-modal');
+  const yes = document.getElementById('confirm-discard-yes');
+  const no = document.getElementById('confirm-discard-no');
+  document.getElementById('confirm-discard-text').textContent =
+    `One available copy of "${bookTitle}" will be removed from circulation. This cannot be undone.`;
+  overlay.classList.remove('hidden');
+  yes.focus();
+  return new Promise(resolve => {
+    function close(result) {
+      overlay.classList.add('hidden');
+      yes.removeEventListener('click', onYes);
+      no.removeEventListener('click', onNo);
+      document.removeEventListener('keydown', onKey);
+      resolve(result);
+    }
+    function onYes() { close(true); }
+    function onNo() { close(false); }
+    function onKey(e) { if (e.key === 'Escape') close(false); }
+    yes.addEventListener('click', onYes);
+    no.addEventListener('click', onNo);
+    document.addEventListener('keydown', onKey);
+  });
 }
 
 function openModal(id) {

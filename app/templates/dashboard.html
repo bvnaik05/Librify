@@ -105,9 +105,15 @@
 <!-- ── Needs Attention — a short, capped preview (not a full duplicate
      table), just enough to act on before clicking through to Circulation. ── -->
 <div id="attention" style="display:none;border:1px solid #e5e3de;background:#fff;border-radius:6px;margin-bottom:2rem;overflow:hidden;">
-  <div style="display:flex;align-items:center;justify-content:space-between;padding:0.85rem 1.1rem;border-bottom:1px solid #f0ede8;">
+  <div style="display:flex;align-items:center;justify-content:space-between;padding:0.85rem 1.1rem;border-bottom:1px solid #f0ede8;gap:0.75rem;flex-wrap:wrap;">
     <b style="color:#111;font-size:0.95rem;">Needs attention — most overdue</b>
-    <a href="/circulation" style="font-size:0.8rem;color:#888;text-decoration:none;">View all in Circulation →</a>
+    <div style="display:flex;align-items:center;gap:0.85rem;">
+      <button id="send-reminders-btn" onclick="sendOverdueReminders()"
+        style="padding:0.35rem 0.9rem;background:#7f1d1d;color:#fff;border:none;border-radius:4px;font-size:0.8rem;cursor:pointer;font-family:'EB Garamond',Georgia,serif;white-space:nowrap;">
+        ✉ Send reminders now
+      </button>
+      <a href="/circulation" style="font-size:0.8rem;color:#888;text-decoration:none;">View all in Circulation →</a>
+    </div>
   </div>
   <div id="attention-list" class="attn-grid"></div>
 </div>
@@ -484,10 +490,40 @@ async function loadPending() {
 
 async function decideMember(id, action) {
   const res = await fetch(`/api/members/${id}/${action}`, { method: 'POST', headers: { 'Content-Type': 'application/json' } });
-  if (!res.ok) { const d = await res.json().catch(()=>({})); alert(d.error || 'Action failed'); return; }
+  if (!res.ok) { const d = await res.json().catch(()=>({})); showToast(d.error || 'Action failed', 'error'); return; }
   loadPending();
   loadStats(); loadAttention();
   if (window.refreshMembersBadge) window.refreshMembersBadge();
+}
+
+async function sendOverdueReminders() {
+  const ok = await confirmDialog({
+    title: 'Send overdue reminders?',
+    text: 'Email every member with an overdue book a reminder to return or renew. '
+        + 'Each overdue loan is emailed only once, so members already reminded won’t be mailed again.',
+    confirmText: 'Send now'
+  });
+  if (!ok) return;
+  const btn = document.getElementById('send-reminders-btn');
+  const original = btn.textContent;
+  btn.disabled = true; btn.textContent = 'Sending…';
+  try {
+    const res = await fetch('/api/reminders/send-overdue', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Failed to send');
+    let msg;
+    if (data.candidates === 0) msg = 'No new overdue members to remind.';
+    else msg = `${data.sent} reminder${data.sent !== 1 ? 's' : ''} sent`
+            + (data.failed ? `, ${data.failed} failed` : '')
+            + (data.smtp_configured ? '' : ' (console mode — SMTP not configured)');
+    showToast(msg, data.failed ? 'error' : 'success');
+  } catch (e) {
+    showToast(e.message, 'error');
+  } finally {
+    btn.disabled = false; btn.textContent = original;
+  }
 }
 
 loadStats(); loadAttention(); loadMembers(); loadPending();

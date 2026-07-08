@@ -198,8 +198,12 @@ async function viewMember(id) {
 }
 
 async function memberAction(id, action) {
-  const labels = { suspend:'Suspend this member?', reinstate:'Reinstate this member?', renew:'Renew membership for 1 year?' };
-  if (!confirm(labels[action])) return;
+  const dialogs = {
+    suspend:   { title:'Suspend member?',   text:'This member will be blocked from borrowing until reinstated.', confirmText:'Suspend', danger:true },
+    reinstate: { title:'Reinstate member?', text:'This member will be able to borrow again.', confirmText:'Reinstate' },
+    renew:     { title:'Renew membership?', text:'Extend this membership by 1 year.', confirmText:'Renew' },
+  };
+  if (!await confirmDialog(dialogs[action])) return;
   try {
     const res = await api(`/members/${id}/${action}`, {method:'POST'});
     showToast(res.new_expiry ? 'Renewed to ' + fmtDate(res.new_expiry) : res.message || 'Done');

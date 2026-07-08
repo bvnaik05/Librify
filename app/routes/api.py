@@ -2,7 +2,7 @@ from flask import Blueprint, jsonify, session, request
 from app.repositories import book_repository, member_repository
 from app.repositories import circulation_repository, user_repository
 from app.services import circulation_service, member_service, acquisition_service
-from app.services import reservation_service
+from app.services import reservation_service, reminder_service
 from app.services.circulation_service import OverdueFineRequired, RenewalNotAllowed
 from app.services.reservation_service import ReservationHold
 from app.database import get_db
@@ -723,6 +723,43 @@ def update_payment_settings():
     return jsonify(cfg)
 
 
+# ── Email reminder settings (library's own mailbox) ─────────────────────────
+
+@api_bp.route('/library/email-settings', methods=['GET'])
+@api_login_required
+def get_email_settings():
+    """Non-secret email config — prefills the onboarding step and Settings."""
+    from app.services import smtp_config_service
+    return jsonify(smtp_config_service.get_email_config())
+
+
+@api_bp.route('/library/email-settings', methods=['POST'])
+@admin_required
+def update_email_settings():
+    """Save the library's sending mailbox. Sends a test email first and only
+    enables reminders if it succeeds (action='save', default), or turns
+    reminders off (action='disable'). Used by onboarding and Settings alike."""
+    from app.services import smtp_config_service
+    data = request.get_json() or {}
+    action = (data.get('action') or 'save').lower()
+    try:
+        if action == 'disable':
+            cfg = smtp_config_service.disable_email_config()
+            user_repository.log_action(_uid(), 'UPDATE_EMAIL_SETTINGS', 'library', None,
+                                       'Email reminders disabled')
+            return jsonify(cfg)
+        cfg = smtp_config_service.save_email_config(
+            provider=data.get('provider'),
+            email=data.get('email'),
+            app_password=data.get('app_password'),
+        )
+    except smtp_config_service.SmtpConfigError as e:
+        return jsonify({'error': str(e)}), e.status
+    user_repository.log_action(_uid(), 'UPDATE_EMAIL_SETTINGS', 'library', None,
+                               f"Email reminders enabled via {cfg['provider']} ({cfg['email']})")
+    return jsonify(cfg)
+
+
 @api_bp.route('/members', methods=['POST'])
 @api_login_required
 def add_member():
@@ -1068,7 +1105,52 @@ def get_fines():
         WHERE 1=1 {where}
         ORDER BY br.return_date DESC
     ''', params).fetchall()
-    return jsonify([dict(f) for f in fines])
+    result = [dict(f) for f in fines]
+
+    # Books still on loan and past due have no fine row yet (fines are only
+    # written on return), so every overdue member would be missing from the
+    # Unpaid list. Surface each active overdue loan as a synthetic, accruing
+    # Unpaid fine so staff can see who currently owes. These are computed live
+    # — not stored — and crystallise into a real fine row when the book is
+    # returned, so they carry no DB id and can't be "collected" until then.
+    if status in ('Unpaid', 'All'):
+        fine_per_day = circulation_service._get_setting('fine_per_day', 5.0)
+        overdue = db.execute('''
+            SELECT bi.id AS issue_id, bi.issue_date, bi.due_date,
+                   CAST(julianday('now') - julianday(bi.due_date) AS INTEGER) AS days_overdue,
+                   m.first_name, m.last_name, m.member_code,
+                   b.title
+            FROM book_issues bi
+            JOIN members m ON bi.member_id = m.id
+            JOIN copies c ON bi.copy_id = c.id
+            JOIN books b ON c.book_id = b.id
+            WHERE bi.status = 'Active' AND bi.due_date < date('now')
+            ORDER BY bi.due_date ASC
+        ''').fetchall()
+        for o in overdue:
+            days = max(0, o['days_overdue'])
+            amount = round(days * fine_per_day, 2)
+            result.append({
+                'id': None,
+                'issue_id': o['issue_id'],
+                'accruing': True,
+                'amount': amount,
+                'waived': 0,
+                'payable': amount,
+                'fine_type': 'Overdue',
+                'status': 'Unpaid',
+                'paid_date': None,
+                'first_name': o['first_name'],
+                'last_name': o['last_name'],
+                'member_code': o['member_code'],
+                'title': o['title'],
+                'issue_date': o['issue_date'],
+                'due_date': o['due_date'],
+                'return_date': None,
+                'days_overdue': days,
+            })
+
+    return jsonify(result)
 
 
 @api_bp.route('/circulation/fines/<int:fine_id>/pay', methods=['POST'])
@@ -1083,6 +1165,20 @@ def pay_fine(fine_id):
     circulation_repository.mark_fine_paid(fine_id, _uid())
     user_repository.log_action(_uid(), 'PAY_FINE', 'fine', fine_id)
     return jsonify({'message': 'Fine settled'})
+
+
+@api_bp.route('/reminders/send-overdue', methods=['POST'])
+@admin_required
+def send_overdue_reminders():
+    """Manual 'Send reminders now' — email every member with an overdue loan a
+    one-time overdue notice (deduped per overdue episode)."""
+    summary = reminder_service.send_overdue_notices()
+    user_repository.log_action(
+        _uid(), 'SEND_OVERDUE_REMINDERS', None, None,
+        f"Overdue notices: {summary['sent']} sent, {summary['failed']} failed "
+        f"({summary['candidates']} due)"
+    )
+    return jsonify(summary)
 
 
 @api_bp.route('/circulation/active')

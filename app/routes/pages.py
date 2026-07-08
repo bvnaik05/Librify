@@ -103,3 +103,9 @@ def reservations():
 @staff_page
 def audit():
     return render_template('audit.html')
+
+
+@pages_bp.route('/settings')
+@staff_page
+def settings():
+    return render_template('settings.html')

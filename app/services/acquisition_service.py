@@ -2,12 +2,21 @@ from app.repositories import acquisition_repository, book_repository
 from app.database import get_db
 from datetime import date
 
+def _sv(form_data, key):
+    """Fetch a form value as a trimmed string. Tolerates callers that send
+    numbers (e.g. book_id via JSON parseInt) instead of strings."""
+    v = form_data.get(key, '')
+    if v is None:
+        return ''
+    return str(v).strip()
+
+
 def donate_book(form_data, received_by):
-    donor_name = form_data.get('donor_name', '').strip()
+    donor_name = _sv(form_data, 'donor_name')
     if not donor_name:
         raise ValueError("Donor name is required")
 
-    book_id = form_data.get('book_id', '').strip()
+    book_id = _sv(form_data, 'book_id')
 
     # Case 1 — existing book selected
     if book_id:
@@ -15,9 +24,9 @@ def donate_book(form_data, received_by):
 
     # Case 2 — new book, must have isbn, title, author
     else:
-        isbn = form_data.get('isbn', '').strip()
-        title = form_data.get('title', '').strip()
-        author = form_data.get('author', '').strip()
+        isbn = _sv(form_data, 'isbn')
+        title = _sv(form_data, 'title')
+        author = _sv(form_data, 'author')
 
         if not isbn or not title or not author:
             raise ValueError(
@@ -39,7 +48,7 @@ def donate_book(form_data, received_by):
                 author=author,
                 publisher_id=None,
                 category_id=None,
-                edition=form_data.get('edition', '').strip()
+                edition=_sv(form_data, 'edition')
             )
             db = get_db()
             new_book = db.execute(
@@ -48,8 +57,8 @@ def donate_book(form_data, received_by):
             final_book_id = new_book['id']
 
     # Add physical copy
-    condition = form_data.get('condition', 'Good')
-    location = form_data.get('location', '').strip()
+    condition = form_data.get('condition', 'Good') or 'Good'
+    location = _sv(form_data, 'location')
     book_repository.add_copy(final_book_id, condition, location)
 
     # Get the copy just created

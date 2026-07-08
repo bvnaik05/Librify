@@ -49,6 +49,17 @@ def _register_admin_cli(app):
             raise SystemExit(f'Could not create user: {e}')
         click.echo(f"Created {role} '{username}'.")
 
+    @app.cli.command('send-reminders')
+    @click.option('--dry-run', is_flag=True,
+                  help='Show what would be sent without emailing or recording.')
+    def send_reminders(dry_run):
+        """Email members whose books are due tomorrow (run daily via a scheduler)."""
+        from app.services import reminder_service
+        summary = reminder_service.send_due_reminders(dry_run=dry_run)
+        click.echo(f"Reminders — due {summary['due_date']}: "
+                   f"{summary['sent']} sent, {summary['failed']} failed "
+                   f"({summary['candidates']} candidates).")
+
 
 def create_app():
     app = Flask(__name__)
@@ -113,6 +124,29 @@ def create_app():
             )
         return resp
 
+    def _maybe_send_daily_reminders():
+        # Fire the due-tomorrow email reminders once per calendar day, at/after
+        # 08:00 local. A persisted marker (reminder_last_sent_date) makes it
+        # idempotent across restarts and gives free "catch-up": if the server
+        # was down at 8am, the first automation pass after 8am that day runs it.
+        # (reminder_service is itself deduped per loan, so this is belt-and-braces.)
+        from datetime import date, datetime
+        from app.database import get_db
+        from app.repositories import user_repository
+        from app.services import reminder_service
+
+        today = date.today().isoformat()
+        if user_repository.get_setting('reminder_last_sent_date') == today:
+            return
+        if datetime.now().hour < 8:      # not yet 8am local — wait
+            return
+        try:
+            reminder_service.send_due_reminders()
+            user_repository.upsert_setting('reminder_last_sent_date', today)
+            get_db().commit()
+        except Exception:
+            app.logger.exception('Daily due-date reminder pass failed')
+
     def _run_automations_now():
         # Runs in its own app context (own DB connection via g) so it can
         # execute on a background thread without touching the request's state.
@@ -124,6 +158,8 @@ def create_app():
             # copy to the next reserver — so a held book never stalls the queue.
             reservation_service.expire_stale_reservations()
             member_repository.sync_expired_statuses()
+            # Automatic due-tomorrow email reminders (once/day, ~8am local).
+            _maybe_send_daily_reminders()
 
     @app.before_request
     def _run_membership_automations():

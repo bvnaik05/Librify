@@ -1,0 +1,132 @@
+{% extends "base.html" %}
+{% block title %}Settings · Librify{% endblock %}
+
+{% block content %}
+<div style="margin-bottom:2rem;">
+  <h1 style="font-size:1.75rem; color:#111;">Settings</h1>
+  <p style="font-size:0.875rem; color:#888; margin-top:0.15rem;">Library configuration</p>
+</div>
+
+<!-- Email reminders -->
+<div style="border:1px solid #e5e3de; background:#fff; border-radius:8px; overflow:hidden; max-width:640px;">
+  <div style="padding:1.1rem 1.4rem; border-bottom:1px solid #f0ede8; display:flex; align-items:center; justify-content:space-between; gap:1rem;">
+    <div>
+      <b style="color:#111; font-size:1rem;">Email reminders</b>
+      <p style="font-size:0.82rem; color:#999; margin-top:0.15rem;">Send due-date and overdue emails to members from your own mailbox.</p>
+    </div>
+    <span id="email-status" style="font-size:0.75rem; padding:0.2rem 0.65rem; border-radius:999px; white-space:nowrap;">—</span>
+  </div>
+
+  <div style="padding:1.3rem 1.4rem;">
+    <p style="font-size:0.85rem; color:#666; line-height:1.55; margin-bottom:1.1rem;">
+      Pick your provider and enter the library's email address and an
+      <b>app password</b> (not your normal login password). We'll send a test
+      email to confirm it works, then encrypt and store the password. Reminders
+      are then sent automatically a day before books are due, and you can email
+      overdue members anytime from the dashboard.
+    </p>
+
+    <div style="max-width:420px;">
+      <label style="display:block; font-size:0.78rem; color:#666; margin-bottom:0.3rem;">Email provider</label>
+      <select id="s-provider"
+        style="width:100%; padding:0.5rem 0.7rem; border:1px solid #d1cfc9; border-radius:6px; font-size:0.95rem; background:#fafaf8; margin-bottom:0.9rem; font-family:'EB Garamond',Georgia,serif;"></select>
+      <p id="s-provider-help" style="font-size:0.78rem; color:#999; margin:-0.6rem 0 1rem;"></p>
+
+      <label style="display:block; font-size:0.78rem; color:#666; margin-bottom:0.3rem;">Library email address</label>
+      <input id="s-email" type="email" placeholder="library@gmail.com" autocomplete="off"
+        style="width:100%; padding:0.5rem 0.7rem; border:1px solid #d1cfc9; border-radius:6px; font-size:0.95rem; background:#fafaf8; margin-bottom:0.9rem; font-family:'EB Garamond',Georgia,serif;" />
+
+      <label style="display:block; font-size:0.78rem; color:#666; margin-bottom:0.3rem;">App password</label>
+      <input id="s-apppass" type="password" placeholder="16-character app password" autocomplete="off"
+        style="width:100%; padding:0.5rem 0.7rem; border:1px solid #d1cfc9; border-radius:6px; font-size:0.95rem; background:#fafaf8; margin-bottom:1.1rem; font-family:'EB Garamond',Georgia,serif;" />
+
+      <div style="display:flex; gap:0.6rem; align-items:center;">
+        <button id="s-save" onclick="saveEmail()"
+          style="padding:0.5rem 1.1rem; background:#111; color:#fff; border:none; border-radius:6px; font-size:0.875rem; cursor:pointer; font-family:'EB Garamond',Georgia,serif;">
+          Send test &amp; save
+        </button>
+        <button id="s-disable" onclick="disableEmail()" style="display:none;
+          padding:0.5rem 1.1rem; background:#fff; color:#7f1d1d; border:1px solid #e7c9c9; border-radius:6px; font-size:0.875rem; cursor:pointer; font-family:'EB Garamond',Georgia,serif;">
+          Disable reminders
+        </button>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+let _providers = [];
+
+async function loadEmailSettings() {
+  const cfg = await api('/library/email-settings');
+  _providers = cfg.providers || [];
+  const sel = document.getElementById('s-provider');
+  sel.innerHTML = _providers.map(p => `<option value="${p.key}">${p.label}</option>`).join('');
+  if (cfg.provider) sel.value = cfg.provider;
+  updateProviderHelp();
+  if (cfg.email) document.getElementById('s-email').value = cfg.email;
+
+  const status = document.getElementById('email-status');
+  const disableBtn = document.getElementById('s-disable');
+  if (cfg.enabled) {
+    status.textContent = 'On · ' + (cfg.email || '');
+    status.style.background = '#f0fdf4'; status.style.color = '#166534';
+    disableBtn.style.display = '';
+    document.getElementById('s-save').textContent = 'Update mailbox';
+  } else {
+    status.textContent = cfg.configured ? 'Off' : 'Not set up';
+    status.style.background = '#f5f4f0'; status.style.color = '#888';
+    disableBtn.style.display = 'none';
+  }
+}
+
+function updateProviderHelp() {
+  const p = _providers.find(x => x.key === document.getElementById('s-provider').value);
+  document.getElementById('s-provider-help').textContent = p ? p.help : '';
+}
+document.getElementById('s-provider').addEventListener('change', updateProviderHelp);
+
+async function saveEmail() {
+  const btn = document.getElementById('s-save');
+  const original = btn.textContent;
+  btn.disabled = true; btn.textContent = 'Sending test…';
+  try {
+    const cfg = await api('/library/email-settings', {
+      method: 'POST',
+      body: JSON.stringify({
+        action: 'save',
+        provider: document.getElementById('s-provider').value,
+        email: document.getElementById('s-email').value,
+        app_password: document.getElementById('s-apppass').value,
+      })
+    });
+    showToast('Test email sent — reminders enabled ✓');
+    document.getElementById('s-apppass').value = '';
+    await loadEmailSettings();
+  } catch (e) {
+    showToast(e.message, 'error');
+  } finally {
+    btn.disabled = false; btn.textContent = original;
+  }
+}
+
+async function disableEmail() {
+  const ok = await confirmDialog({
+    title: 'Disable email reminders?',
+    text: 'Members will no longer receive automatic due-date or overdue emails. '
+        + 'Your saved address is kept so you can re-enable it later.',
+    confirmText: 'Disable', danger: true
+  });
+  if (!ok) return;
+  try {
+    await api('/library/email-settings', { method: 'POST', body: JSON.stringify({ action: 'disable' }) });
+    showToast('Email reminders disabled');
+    await loadEmailSettings();
+  } catch (e) { showToast(e.message, 'error'); }
+}
+
+loadEmailSettings();
+</script>
+{% endblock %}

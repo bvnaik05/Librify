@@ -1,3 +1,4 @@
+import re
 from flask import Blueprint, jsonify, request, session
 from app.services import user_service
 from app.repositories import user_repository
@@ -141,20 +142,111 @@ def get_audit_log():
     limit = min(100, max(1, int(request.args.get('limit', 50))))
     offset = (page - 1) * limit
 
+    # Admin log: only staff-performed actions (user_id set). Automated system
+    # events and member self-signups have no staff actor and are excluded.
     logs = db.execute('''
         SELECT al.id, al.action, al.entity_type, al.entity_id,
                al.details, al.timestamp,
                u.username, u.full_name
         FROM audit_log al
-        LEFT JOIN users u ON al.user_id = u.id
+        JOIN users u ON al.user_id = u.id
         ORDER BY al.timestamp DESC
         LIMIT ? OFFSET ?
     ''', (limit, offset)).fetchall()
 
-    total = db.execute('SELECT COUNT(*) as count FROM audit_log').fetchone()['count']
+    total = db.execute(
+        'SELECT COUNT(*) as count FROM audit_log WHERE user_id IS NOT NULL'
+    ).fetchone()['count']
+    data = [_enrich_audit_row(db, dict(l)) for l in logs]
     return jsonify({
-        'data': [dict(l) for l in logs],
+        'data': data,
         'page': page,
         'limit': limit,
         'total': total
     })
+
+
+# ── Audit enrichment ─────────────────────────────────────────────
+# Raw audit rows only store an entity_type + entity_id and a terse details
+# string. Resolve those references into human-readable member/book labels so
+# the log reads as a clear "who did what to whom" record.
+
+def _member_label(db, member_id):
+    if not member_id:
+        return None
+    m = db.execute(
+        'SELECT first_name, last_name, member_code FROM members WHERE id = ?',
+        (member_id,)
+    ).fetchone()
+    return f"{m['first_name']} {m['last_name']} ({m['member_code']})" if m else None
+
+
+def _book_title(db, book_id):
+    if not book_id:
+        return None
+    b = db.execute('SELECT title FROM books WHERE id = ?', (book_id,)).fetchone()
+    return b['title'] if b else None
+
+
+def _book_title_from_copy(db, copy_id):
+    row = db.execute(
+        'SELECT b.title FROM copies c JOIN books b ON c.book_id = b.id WHERE c.id = ?',
+        (copy_id,)
+    ).fetchone()
+    return row['title'] if row else None
+
+
+def _enrich_audit_row(db, row):
+    """Attach `member` and `book` labels (best-effort) to an audit row."""
+    row['member'] = None
+    row['book'] = None
+    etype, eid = row.get('entity_type'), row.get('entity_id')
+    details = row.get('details') or ''
+
+    try:
+        if etype == 'member':
+            row['member'] = _member_label(db, eid)
+        elif etype == 'book':
+            row['book'] = _book_title(db, eid)
+        elif etype == 'copy':
+            row['book'] = _book_title_from_copy(db, eid)
+        elif etype == 'issue':
+            iss = db.execute('''
+                SELECT bi.member_id, c.book_id
+                FROM book_issues bi JOIN copies c ON bi.copy_id = c.id
+                WHERE bi.id = ?
+            ''', (eid,)).fetchone()
+            if iss:
+                row['member'] = _member_label(db, iss['member_id'])
+                row['book'] = _book_title(db, iss['book_id'])
+        elif etype == 'reservation':
+            r = db.execute(
+                'SELECT member_id, book_id FROM reservations WHERE id = ?', (eid,)
+            ).fetchone()
+            if r:
+                row['member'] = _member_label(db, r['member_id'])
+                row['book'] = _book_title(db, r['book_id'])
+        elif etype == 'fine':
+            f = db.execute('''
+                SELECT f.member_id, c.book_id
+                FROM fines f
+                JOIN book_returns br ON f.return_id = br.id
+                JOIN book_issues bi ON br.issue_id = bi.id
+                JOIN copies c ON bi.copy_id = c.id
+                WHERE f.id = ?
+            ''', (eid,)).fetchone()
+            if f:
+                row['member'] = _member_label(db, f['member_id'])
+                row['book'] = _book_title(db, f['book_id'])
+
+        # Several details strings carry a bare "Member ID: N" (issue/reserve);
+        # resolve it to a name when we couldn't get the member another way.
+        if not row['member']:
+            mt = re.search(r'Member ID:\s*(\d+)', details)
+            if mt:
+                row['member'] = _member_label(db, int(mt.group(1)))
+    except Exception:
+        # Enrichment is best-effort; never let a lookup break the log view.
+        pass
+
+    return row

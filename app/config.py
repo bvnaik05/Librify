@@ -82,3 +82,17 @@ class Config:
 
     # Static assets never change without a redeploy — let browsers cache them.
     SEND_FILE_MAX_AGE_DEFAULT = timedelta(days=7)
+
+    # ── Email (SMTP) — powers the due-date reminder agent ──────────────────
+    # Set these in the environment/.env to send real mail. When SMTP_HOST is
+    # empty the email service runs in "console" mode: it prints each message it
+    # would have sent instead of failing, so the reminder agent is safe to run
+    # (and test) locally without a mail server.
+    #   SMTP_HOST, SMTP_PORT (default 587), SMTP_USER, SMTP_PASSWORD
+    #   SMTP_USE_TLS (default true), SMTP_FROM (falls back to SMTP_USER)
+    SMTP_HOST = os.environ.get('SMTP_HOST', '').strip()
+    SMTP_PORT = int(os.environ.get('SMTP_PORT', '587') or 587)
+    SMTP_USER = os.environ.get('SMTP_USER', '').strip()
+    SMTP_PASSWORD = os.environ.get('SMTP_PASSWORD', '')
+    SMTP_USE_TLS = os.environ.get('SMTP_USE_TLS', 'true').strip().lower() != 'false'
+    SMTP_FROM = os.environ.get('SMTP_FROM', '').strip() or SMTP_USER

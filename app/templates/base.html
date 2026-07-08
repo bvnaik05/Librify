@@ -121,8 +121,12 @@
     button:not(:disabled):active { transform: translateY(0) scale(0.985); }
     .nav-link:active { transform: scale(0.99); }
 
-    /* Content settles in on load rather than snapping. */
-    main > div { animation: pageIn 0.4s var(--ease) both; }
+    /* Content settles in on load rather than snapping.
+       NB: no `both` fill — a persistent transform-bearing animation would turn
+       this wrapper into a containing block for position:fixed, which would trap
+       every .modal-overlay inside the 880px content column instead of covering
+       the viewport. The animation has no delay, so opacity still starts at 0. */
+    main > div { animation: pageIn 0.4s var(--ease); }
     @keyframes pageIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 
     /* Modals fade the backdrop and float the panel up on open. */
@@ -285,6 +289,10 @@
         <svg width="15" height="15" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4"/></svg>
         Audit Log
       </a>
+      <a href="/settings" class="nav-link {% if request.path == '/settings' %}active{% endif %}">
+        <svg width="15" height="15" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/><circle cx="12" cy="12" r="3" stroke-width="1.8"/></svg>
+        Settings
+      </a>
     </nav>
 
     <!-- Logout -->
@@ -305,6 +313,21 @@
 
   <!-- Toast -->
   <div id="toast" class="hidden"></div>
+
+  <!-- Global confirmation dialog (replaces native confirm()). Driven by
+       window.confirmDialog(); highest z-index so it sits above any modal. -->
+  <div id="global-confirm" class="modal-overlay hidden" style="z-index:80;">
+    <div style="background:#fff;border-radius:10px;width:100%;max-width:400px;padding:1.6rem;">
+      <h2 id="gc-title" style="font-size:1.15rem;color:#111;margin-bottom:0.5rem;">Are you sure?</h2>
+      <p id="gc-text" style="font-size:0.9rem;color:#666;line-height:1.5;margin-bottom:1.4rem;"></p>
+      <div style="display:flex;gap:0.6rem;justify-content:flex-end;">
+        <button id="gc-cancel" type="button"
+          style="padding:0.5rem 1.1rem;background:#fff;color:#555;border:1px solid #d1cfc9;border-radius:999px;font-size:0.85rem;cursor:pointer;font-family:'EB Garamond',Georgia,serif;">Cancel</button>
+        <button id="gc-confirm" type="button"
+          style="padding:0.5rem 1.1rem;background:#111;color:#fff;border:none;border-radius:999px;font-size:0.85rem;font-weight:600;cursor:pointer;font-family:'EB Garamond',Georgia,serif;">Confirm</button>
+      </div>
+    </div>
+  </div>
 
   <script>
     async function loadSession() {
@@ -327,6 +350,46 @@
       t.id = 'toast';
       setTimeout(() => { t.classList.add('hidden'); }, 3500);
     }
+
+    // Promise-based replacement for native confirm(). Resolves true/false.
+    //   await confirmDialog({ title, text, confirmText, danger })
+    // Also accepts confirmDialog('message') for a quick call.
+    function confirmDialog(opts) {
+      if (typeof opts === 'string') opts = { text: opts };
+      opts = opts || {};
+      const overlay = document.getElementById('global-confirm');
+      const okBtn = document.getElementById('gc-confirm');
+      const noBtn = document.getElementById('gc-cancel');
+      document.getElementById('gc-title').textContent = opts.title || 'Are you sure?';
+      document.getElementById('gc-text').textContent = opts.text || '';
+      okBtn.textContent = opts.confirmText || 'Confirm';
+      okBtn.style.background = opts.danger ? '#7f1d1d' : '#111';
+      overlay.classList.remove('hidden');
+      okBtn.focus();
+      return new Promise(resolve => {
+        function close(result) {
+          overlay.classList.add('hidden');
+          okBtn.removeEventListener('click', onOk);
+          noBtn.removeEventListener('click', onNo);
+          overlay.removeEventListener('mousedown', onBackdrop);
+          document.removeEventListener('keydown', onKey, true);
+          resolve(result);
+        }
+        function onOk() { close(true); }
+        function onNo() { close(false); }
+        function onBackdrop(e) { if (e.target === overlay) close(false); }
+        function onKey(e) {
+          if (e.key === 'Escape') { e.stopPropagation(); close(false); }
+          else if (e.key === 'Enter') { e.preventDefault(); close(true); }
+        }
+        okBtn.addEventListener('click', onOk);
+        noBtn.addEventListener('click', onNo);
+        overlay.addEventListener('mousedown', onBackdrop);
+        // Capture phase so our Escape handler wins before the global one.
+        document.addEventListener('keydown', onKey, true);
+      });
+    }
+    window.confirmDialog = confirmDialog;
 
     function fmtDate(s) {
       if (!s) return '—';

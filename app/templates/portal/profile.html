@@ -64,6 +64,30 @@
     padding:0.85rem 1.1rem; margin-bottom:1.5rem; font-size:0.88rem; color:#7a5500;
   }
   .phone-prompt button { padding:0.4rem 0.95rem; background:#111; color:#fff; border:none; border-radius:999px; font-size:0.82rem; font-weight:600; cursor:pointer; }
+
+  /* ── Confirmation modal ── */
+  .modal-overlay {
+    position:fixed; inset:0; background:rgba(17,17,17,0.45);
+    display:none; align-items:center; justify-content:center; z-index:1000;
+    padding:1rem;
+  }
+  .modal-overlay.open { display:flex; }
+  .modal-box {
+    background:#fff; border-radius:12px; max-width:400px; width:100%;
+    box-shadow:0 20px 50px rgba(0,0,0,0.25); overflow:hidden;
+    animation:modalIn .16s ease-out;
+  }
+  @keyframes modalIn { from { opacity:0; transform:translateY(10px) scale(.98); } to { opacity:1; transform:none; } }
+  .modal-body { padding:1.5rem 1.6rem 1.25rem; }
+  .modal-title { font-size:1.15rem; color:#111; margin-bottom:0.5rem; }
+  .modal-text { font-size:0.9rem; color:#666; line-height:1.5; }
+  .modal-text b { color:#111; }
+  .modal-actions { display:flex; justify-content:flex-end; gap:0.6rem; padding:0 1.6rem 1.4rem; }
+  .modal-btn { padding:0.5rem 1.1rem; border-radius:999px; font-size:0.85rem; font-weight:600; cursor:pointer; border:1px solid transparent; font-family:inherit; }
+  .modal-btn-cancel { background:#fff; color:#555; border-color:#d1cfc9; }
+  .modal-btn-cancel:hover { background:#f5f4f0; }
+  .modal-btn-danger { background:#7f1d1d; color:#fff; }
+  .modal-btn-danger:hover { background:#651616; }
 </style>
 
 <h1 style="font-size:1.75rem;color:#111;margin-bottom:1.25rem;">My Profile</h1>
@@ -118,6 +142,20 @@
 
 <h2 class="sec-title">My reservations</h2>
 <div class="list-card" id="res-card"><div class="list-empty">Loading…</div></div>
+
+<!-- Confirmation modal (replaces native confirm()) -->
+<div class="modal-overlay" id="confirm-modal">
+  <div class="modal-box" role="dialog" aria-modal="true" aria-labelledby="confirm-title">
+    <div class="modal-body">
+      <div class="modal-title" id="confirm-title">Cancel reservation?</div>
+      <div class="modal-text" id="confirm-text">This will remove your hold and give up your place in the queue.</div>
+    </div>
+    <div class="modal-actions">
+      <button class="modal-btn modal-btn-cancel" id="confirm-no">Keep reservation</button>
+      <button class="modal-btn modal-btn-danger" id="confirm-yes">Cancel reservation</button>
+    </div>
+  </div>
+</div>
 {% endblock %}
 
 {% block scripts %}
@@ -212,6 +250,8 @@ function renderLoans(issues) {
 
 function renderReservations(rows) {
   const card = document.getElementById('res-card');
+  // Drop cancelled holds — they shouldn't linger in the member's list.
+  rows = rows.filter(r => r.status !== 'Cancelled');
   if (!rows.length) { card.innerHTML = '<div class="list-empty">No active reservations. Reserve unavailable titles from the Catalogue.</div>'; return; }
   card.innerHTML = rows.map(r => {
     const active = r.status === 'Waiting' || r.status === 'Notified';
@@ -230,15 +270,50 @@ function renderReservations(rows) {
       </div>
       <div style="display:flex;align-items:center;gap:0.75rem;flex-shrink:0;">
         <span style="font-size:0.82rem;">${statusHtml}</span>
-        ${active ? `<button onclick="cancelRes(${r.id})"
+        ${active ? `<button onclick="cancelRes(${r.id}, this.dataset.title)" data-title="${esc(r.title)}"
           style="padding:0.28rem 0.7rem;background:#fff;color:#7f1d1d;border:1px solid #e7c9c9;border-radius:4px;font-size:0.78rem;cursor:pointer;font-family:'EB Garamond',Georgia,serif;">Cancel</button>` : ''}
       </div>
     </div>`;
   }).join('');
 }
 
-async function cancelRes(id) {
-  if (!confirm('Cancel this reservation?')) return;
+// Promise-based confirmation modal — resolves true if confirmed, false otherwise.
+function confirmModal(title, text) {
+  const overlay = document.getElementById('confirm-modal');
+  const yes = document.getElementById('confirm-yes');
+  const no = document.getElementById('confirm-no');
+  document.getElementById('confirm-title').textContent = title;
+  document.getElementById('confirm-text').innerHTML = text;
+  overlay.classList.add('open');
+  yes.focus();
+
+  return new Promise(resolve => {
+    function close(result) {
+      overlay.classList.remove('open');
+      yes.removeEventListener('click', onYes);
+      no.removeEventListener('click', onNo);
+      overlay.removeEventListener('click', onBackdrop);
+      document.removeEventListener('keydown', onKey);
+      resolve(result);
+    }
+    function onYes() { close(true); }
+    function onNo() { close(false); }
+    function onBackdrop(e) { if (e.target === overlay) close(false); }
+    function onKey(e) { if (e.key === 'Escape') close(false); }
+    yes.addEventListener('click', onYes);
+    no.addEventListener('click', onNo);
+    overlay.addEventListener('click', onBackdrop);
+    document.addEventListener('keydown', onKey);
+  });
+}
+
+async function cancelRes(id, title) {
+  const ok = await confirmModal(
+    'Cancel reservation?',
+    title ? `This will remove your hold on <b>${esc(title)}</b> and give up your place in the queue.`
+          : 'This will remove your hold and give up your place in the queue.'
+  );
+  if (!ok) return;
   try {
     await papi('/api/reservations/' + id + '/cancel', { method: 'POST' });
     showToast('Reservation cancelled');

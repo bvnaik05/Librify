@@ -112,6 +112,31 @@
       </form>
     </div>
 
+    <!-- Step 3: email reminders (optional) -->
+    <div class="box" id="email-box" style="display:none;">
+      <h1>Automatic email reminders</h1>
+      <p class="sub">Optional. Connect your library's email and Librify will remind members a day before a book is due — and let you email overdue members in one click. Reminders are sent <b>from your address</b>, so members recognise them.</p>
+
+      <div id="email-error" class="error"></div>
+      <form id="email-form">
+        <div class="section-label">Your library mailbox</div>
+        <label>Email provider</label>
+        <select name="provider" id="email-provider"
+          style="width:100%; padding:0.6rem 0.85rem; border:1px solid var(--line); border-radius:10px; font-size:0.98rem; color:var(--ink); background:#fbfaf8; margin-bottom:0.9rem;"></select>
+        <p id="provider-help" style="font-size:0.8rem; color:var(--ink-soft); margin:-0.5rem 0 1rem;"></p>
+
+        <label>Library email address</label>
+        <input name="email" type="email" id="email-address" placeholder="library@gmail.com" autocomplete="off" />
+
+        <label>App password</label>
+        <input name="app_password" type="password" id="email-apppass" placeholder="16-character app password" autocomplete="off" />
+        <p style="font-size:0.8rem; color:var(--ink-soft); margin:-0.5rem 0 1rem;">Not your normal login password — providers require a dedicated <b>app password</b>. We'll send a test email to confirm it works, then encrypt and store it.</p>
+
+        <button type="submit" id="email-submit">Send test &amp; enable</button>
+      </form>
+      <p class="foot"><a href="#" id="skip-email" style="cursor:pointer;">Skip for now — set this up later in Settings</a></p>
+    </div>
+
     <!-- Success -->
     <div class="box done" id="done-box" style="display:none;">
       <h1>You're all set 🎉</h1>
@@ -181,15 +206,66 @@
         const res = await fetch('/api/library/payment-settings', { method: 'POST', body: fd });
         const data = await res.json();
         if (!res.ok) throw new Error(data.error || 'Could not save payment settings');
+        // Move to the optional email-reminders step.
         document.getElementById('payment-box').style.display = 'none';
-        document.getElementById('done-sub').textContent = window._libName + ' is live.';
-        document.getElementById('code-val').textContent = window._code;
-        document.getElementById('done-box').style.display = '';
+        await enterEmailStep();
       } catch (ex) {
         err.textContent = ex.message; err.classList.add('show');
         btn.textContent = 'Save & finish'; btn.disabled = false;
       }
     });
+
+    // Step 3 — optional email reminders
+    function finish() {
+      document.getElementById('email-box').style.display = 'none';
+      document.getElementById('payment-box').style.display = 'none';
+      document.getElementById('done-sub').textContent = window._libName + ' is live.';
+      document.getElementById('code-val').textContent = window._code;
+      document.getElementById('done-box').style.display = '';
+    }
+
+    async function enterEmailStep() {
+      const sel = document.getElementById('email-provider');
+      const help = document.getElementById('provider-help');
+      try {
+        const cfg = await (await fetch('/api/library/email-settings')).json();
+        sel.innerHTML = (cfg.providers || []).map(p => `<option value="${p.key}">${p.label}</option>`).join('');
+        const setHelp = () => {
+          const p = (cfg.providers || []).find(x => x.key === sel.value);
+          help.textContent = p ? p.help : '';
+        };
+        sel.onchange = setHelp; setHelp();
+      } catch { /* providers are best-effort; step still works */ }
+      document.getElementById('email-box').style.display = '';
+    }
+
+    document.getElementById('skip-email').addEventListener('click', (e) => { e.preventDefault(); finish(); });
+
+    document.getElementById('email-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const btn = document.getElementById('email-submit');
+      const err = document.getElementById('email-error');
+      err.classList.remove('show');
+      btn.textContent = 'Sending test…'; btn.disabled = true;
+      try {
+        const res = await fetch('/api/library/email-settings', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            action: 'save',
+            provider: document.getElementById('email-provider').value,
+            email: document.getElementById('email-address').value,
+            app_password: document.getElementById('email-apppass').value,
+          })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Could not enable email');
+        finish();  // test passed, reminders enabled
+      } catch (ex) {
+        err.textContent = ex.message; err.classList.add('show');
+        btn.textContent = 'Send test & enable'; btn.disabled = false;
+      }
+    });
+
     function copyCode() {
       navigator.clipboard.writeText(window._code || '').then(() => {
         const b = event.target; const t = b.textContent; b.textContent = 'Copied ✓';

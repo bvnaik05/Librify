@@ -22,7 +22,6 @@
     <option value="book">Catalogue</option>
     <option value="fine">Fines</option>
     <option value="reservation">Reservations</option>
-    <option value="system">System (automated)</option>
     <option value="admin">Users &amp; settings</option>
   </select>
 </div>
@@ -46,26 +45,22 @@
 <script>
 const LIMIT = 50;
 let _page = 1, _total = 0, _rows = [];
-let _memberMap = {}, _membersLoaded = false;
 
-// Turn the raw stored `details` string into something a human reads at a glance:
-// resolve member IDs to names, pretty-print dates, and rephrase book/signup text.
-function humanizeDetails(r) {
+// Notes = the leftover detail after the Book and Member columns have taken
+// their share. Strips the now-redundant "Member ID: N" and ISBN/Title (shown
+// as Book), leaving the meaningful extras: fine, condition, reason, due date.
+function humanizeNotes(r) {
   let d = r.details;
-  if (!d) {
-    if (r.entity_type) return esc(r.entity_type.replace(/^./, c => c.toUpperCase()) + (r.entity_id ? ' #' + r.entity_id : ''));
-    return '—';
-  }
-  d = d.replace(/Member ID:\s*(\d+)/gi, (_, id) => {
-    const m = _memberMap[id];
-    return m ? `${m.first_name} ${m.last_name} (${m.member_code})` : `member #${id}`;
-  });
-  d = d.replace(/ISBN:\s*([\w-]+),\s*Title:\s*(.+)/i, (_, isbn, title) => `“${title.trim()}” · ISBN ${isbn}`);
+  if (!d) return '<span style="color:#ccc;">—</span>';
+  // Drop member reference (own column now).
+  d = d.replace(/Member ID:\s*\d+\s*,?\s*/gi, '');
+  // Drop the ISBN/Title clause (Book column now); keep any trailing text.
+  d = d.replace(/ISBN:\s*[\w-]+,\s*Title:\s*.+$/i, '');
   d = d.replace(/\d{4}-\d{2}-\d{2}/g, s => fmtDate(s));
-  d = d.replace(/\breservation #/gi, 'Reservation #');
   d = d.replace(/(\S+@\S+)\s+via\s+password/i, 'signed up by email · $1');
   d = d.replace(/(\S+@\S+)\s+via\s+Google/i, 'signed up with Google · $1');
-  return esc(d);
+  d = d.replace(/^[\s,·]+|[\s,·]+$/g, '').trim();   // tidy leftover separators
+  return d ? esc(d) : '<span style="color:#ccc;">—</span>';
 }
 
 // Action code → { label, category, tint }. Category drives the filter + dot colour.
@@ -83,6 +78,7 @@ const ACTIONS = {
   REINSTATE_MEMBER:  ['Reinstated member',  'member',      '#166534'],
   RENEW_MEMBERSHIP:  ['Renewed membership', 'member',      '#166534'],
   PAY_FINE:          ['Settled fine',       'fine',        '#b45309'],
+  SEND_OVERDUE_REMINDERS:['Sent overdue reminders','circulation','#b45309'],
   RESERVE_BOOK:      ['Placed reservation', 'reservation', '#555'],
   CANCEL_RESERVATION:['Cancelled reservation','reservation','#7f1d1d'],
   AUTO_SUSPEND:      ['Auto-suspended',     'system',      '#7f1d1d'],
@@ -94,6 +90,8 @@ const ACTIONS = {
   REACTIVATE_USER:   ['Reactivated user',   'admin',       '#166534'],
   RESET_PASSWORD:    ['Reset password',     'admin',       '#555'],
   UPDATE_SETTINGS:   ['Updated settings',   'admin',       '#555'],
+  UPDATE_EMAIL_SETTINGS:['Updated email settings','admin',   '#555'],
+  UPDATE_PAYMENT_SETTINGS:['Updated payment settings','admin','#555'],
 };
 
 function actionMeta(code) {
@@ -103,11 +101,6 @@ function actionMeta(code) {
 const TH = t => `<th style="text-align:left;padding:0 0 0.5rem;font-weight:500;color:#555;font-size:0.72rem;letter-spacing:0.04em;text-transform:uppercase;">${t}</th>`;
 
 async function loadLog() {
-  // Load members once so "Member ID: N" details can show a real name.
-  if (!_membersLoaded) {
-    _membersLoaded = true;
-    try { (await api('/members')).forEach(m => _memberMap[m.id] = m); } catch {}
-  }
   const res = await api('/users/audit-log?page=' + _page + '&limit=' + LIMIT);
   _rows = res.data;
   _total = res.total;
@@ -125,10 +118,13 @@ function applyFilters() {
   const q = document.getElementById('log-search').value.toLowerCase().trim();
   const cat = document.getElementById('log-cat').value;
   const rows = _rows.filter(r => {
+    // Admin log: only actions performed by a real staff member. Automated
+    // system events and member self-signups (no staff actor) are hidden.
+    if (!r.full_name) return false;
     const [label, category] = actionMeta(r.action);
     if (cat && category !== cat) return false;
     if (!q) return true;
-    const hay = [label, r.username, r.full_name, r.details, r.entity_type].join(' ').toLowerCase();
+    const hay = [label, r.username, r.full_name, r.details, r.entity_type, r.member, r.book].join(' ').toLowerCase();
     return hay.includes(q);
   });
   render(rows);
@@ -137,28 +133,31 @@ function applyFilters() {
 function render(rows) {
   const box = document.getElementById('log-table');
   if (!rows.length) {
-    box.innerHTML = '<p style="text-align:center;color:#aaa;padding:2rem 0;">No matching activity on this page.</p>';
+    box.innerHTML = '<p style="text-align:center;color:#aaa;padding:2rem 0;">No matching admin activity on this page.</p>';
     return;
   }
   box.innerHTML = `
     <table style="width:100%;border-collapse:collapse;font-size:0.875rem;">
       <thead><tr style="border-bottom:1px solid #e5e3de;">
-        ${['When','Actor','Action','Details'].map(TH).join('')}
+        ${['When','Admin','Action','Book','Member','Notes'].map(TH).join('')}
       </tr></thead>
       <tbody>
         ${rows.map(r => {
           const [label, category, tint] = actionMeta(r.action);
-          const actor = r.full_name || (category === 'system' ? 'System' : '—');
-          const entity = r.entity_type ? `<span style="color:#bbb;">${r.entity_type}${r.entity_id ? ' #' + r.entity_id : ''}</span>` : '';
+          const actor = r.full_name;
+          const book = r.book ? `“${esc(r.book)}”` : '<span style="color:#ccc;">—</span>';
+          const member = r.member ? esc(r.member) : '<span style="color:#ccc;">—</span>';
           return `<tr style="border-bottom:1px solid #f0ede8;vertical-align:top;">
             <td style="padding:0.6rem 0.75rem 0.6rem 0;color:#888;white-space:nowrap;">${fmtDateTime(r.timestamp)}</td>
-            <td style="padding:0.6rem 0.75rem 0.6rem 0;color:${actor === 'System' ? '#888' : '#111'};white-space:nowrap;">${actor}</td>
+            <td style="padding:0.6rem 0.75rem 0.6rem 0;color:#111;white-space:nowrap;">${esc(actor)}</td>
             <td style="padding:0.6rem 0.75rem 0.6rem 0;white-space:nowrap;">
               <span style="display:inline-flex;align-items:center;gap:0.4rem;color:${tint};">
                 <span style="width:6px;height:6px;border-radius:50%;background:${tint};flex-shrink:0;"></span>${label}
               </span>
             </td>
-            <td style="padding:0.6rem 0;color:#555;">${humanizeDetails(r)}</td>
+            <td style="padding:0.6rem 0.75rem 0.6rem 0;color:#333;max-width:180px;">${book}</td>
+            <td style="padding:0.6rem 0.75rem 0.6rem 0;color:#333;white-space:nowrap;">${member}</td>
+            <td style="padding:0.6rem 0;color:#777;font-size:0.82rem;">${humanizeNotes(r)}</td>
           </tr>`;
         }).join('')}
       </tbody>

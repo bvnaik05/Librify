@@ -10,6 +10,10 @@ CREATE TABLE library (
     contact_email TEXT,
     contact_phone TEXT,
     payment_qr TEXT,               -- base64 data-URI of the library's UPI payment QR
+    smtp_provider TEXT,            -- gmail / outlook / yahoo / zoho (SMTP host/port preset)
+    smtp_email TEXT,               -- the library's own sending address
+    smtp_password_enc TEXT,        -- app password, Fernet-encrypted (key from SECRET_KEY)
+    reminders_enabled INTEGER DEFAULT 0,  -- 1 once a verified mailbox is connected
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP
 );
 
