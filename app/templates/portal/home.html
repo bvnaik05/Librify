@@ -501,18 +501,12 @@ function renderWishlist() {
 function esc(s) { return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
 function escAttr(s) { return String(s||'').replace(/"/g,'&quot;'); }
 
-// Cover helpers — a stable colour per title, and the real Open Library image
-// (by cover id, else ISBN) which fades in over the generated cover if it loads.
+// Cover helpers — a stable colour per title, and the real cover image served
+// same-origin through our proxy (/portal/api/cover/<id>) so CSP / privacy
+// browsers can't block it; it fades in over the generated cover if it loads.
 function coverHue(s) { let h = 0; for (const c of String(s)) h = (h * 31 + c.charCodeAt(0)) >>> 0; return h % 360; }
 function coverImg(b) {
-  let url = '';
-  if (b.cover_id) url = `https://covers.openlibrary.org/b/id/${b.cover_id}-M.jpg`;
-  else {
-    const isbn = String(b.isbn||'').replace(/[^0-9Xx]/g,'');
-    // Only a real 10/13-digit ISBN is worth a lookup — internal synthetic ids
-    // (e.g. "LB...") never resolve and just waste a round trip.
-    if (isbn.length === 10 || isbn.length === 13) url = `https://covers.openlibrary.org/b/isbn/${isbn}-M.jpg?default=false`;
-  }
+  const url = b.cover_id ? `/portal/api/cover/${b.cover_id}` : '';
   return url ? `<img src="${url}" loading="lazy" alt="" onload="this.classList.add('show')" onerror="this.remove()">` : '';
 }
 

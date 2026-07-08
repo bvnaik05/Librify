@@ -13,7 +13,7 @@ Run once: python migrate_add_indexes.py
 """
 import sqlite3, os
 
-DB_PATH = os.path.join(os.path.dirname(__file__), 'librify.db')
+DB_PATH = os.environ.get('DATABASE_PATH', 'librify.db')
 
 INDEXES = [
     "CREATE INDEX IF NOT EXISTS idx_copies_book_status   ON copies(book_id, status)",

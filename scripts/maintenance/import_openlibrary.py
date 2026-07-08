@@ -28,7 +28,7 @@ import time
 import urllib.parse
 import urllib.request
 
-DB_PATH = os.path.join(os.path.dirname(__file__), 'librify.db')
+DB_PATH = os.environ.get('DATABASE_PATH', 'librify.db')
 _UA = {'User-Agent': 'Librify/1.0 (library catalogue import)'}
 _CTX = ssl.create_default_context()
 

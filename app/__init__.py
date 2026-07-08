@@ -112,12 +112,16 @@ def create_app():
 
     @app.after_request
     def _security_headers(resp):
-        # Low-risk hardening headers applied to every response. (A strict CSP is
-        # intentionally omitted for now — the UI relies heavily on inline styles
-        # and handlers, so a CSP needs a dedicated pass to avoid breakage.)
+        # Low-risk hardening headers applied to every response.
         resp.headers.setdefault('X-Content-Type-Options', 'nosniff')
         resp.headers.setdefault('X-Frame-Options', 'SAMEORIGIN')
         resp.headers.setdefault('Referrer-Policy', 'strict-origin-when-cross-origin')
+        # Content-Security-Policy: pragmatic (keeps 'unsafe-inline') but allowlists
+        # every external origin and blocks object/base/framing/cross-origin forms.
+        # See app/config.py for the rationale and the CSP_ENABLED kill switch.
+        if app.config.get('CSP_ENABLED'):
+            resp.headers.setdefault('Content-Security-Policy',
+                                    app.config['CONTENT_SECURITY_POLICY'])
         if app.config['IS_PRODUCTION']:
             resp.headers.setdefault(
                 'Strict-Transport-Security', 'max-age=31536000; includeSubDomains'

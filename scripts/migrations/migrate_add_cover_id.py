@@ -11,7 +11,7 @@ Run once: python migrate_add_cover_id.py
 """
 import sqlite3, os
 
-DB_PATH = os.path.join(os.path.dirname(__file__), 'librify.db')
+DB_PATH = os.environ.get('DATABASE_PATH', 'librify.db')
 
 conn = sqlite3.connect(DB_PATH)
 

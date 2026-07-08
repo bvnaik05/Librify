@@ -46,23 +46,6 @@
 const LIMIT = 50;
 let _page = 1, _total = 0, _rows = [];
 
-// Notes = the leftover detail after the Book and Member columns have taken
-// their share. Strips the now-redundant "Member ID: N" and ISBN/Title (shown
-// as Book), leaving the meaningful extras: fine, condition, reason, due date.
-function humanizeNotes(r) {
-  let d = r.details;
-  if (!d) return '<span style="color:#ccc;">—</span>';
-  // Drop member reference (own column now).
-  d = d.replace(/Member ID:\s*\d+\s*,?\s*/gi, '');
-  // Drop the ISBN/Title clause (Book column now); keep any trailing text.
-  d = d.replace(/ISBN:\s*[\w-]+,\s*Title:\s*.+$/i, '');
-  d = d.replace(/\d{4}-\d{2}-\d{2}/g, s => fmtDate(s));
-  d = d.replace(/(\S+@\S+)\s+via\s+password/i, 'signed up by email · $1');
-  d = d.replace(/(\S+@\S+)\s+via\s+Google/i, 'signed up with Google · $1');
-  d = d.replace(/^[\s,·]+|[\s,·]+$/g, '').trim();   // tidy leftover separators
-  return d ? esc(d) : '<span style="color:#ccc;">—</span>';
-}
-
 // Action code → { label, category, tint }. Category drives the filter + dot colour.
 const ACTIONS = {
   ISSUE_BOOK:        ['Issued book',        'circulation', '#166534'],
@@ -139,7 +122,7 @@ function render(rows) {
   box.innerHTML = `
     <table style="width:100%;border-collapse:collapse;font-size:0.875rem;">
       <thead><tr style="border-bottom:1px solid #e5e3de;">
-        ${['When','Admin','Action','Book','Member','Notes'].map(TH).join('')}
+        ${['When','Admin','Action','Book','Member'].map(TH).join('')}
       </tr></thead>
       <tbody>
         ${rows.map(r => {
@@ -157,7 +140,6 @@ function render(rows) {
             </td>
             <td style="padding:0.6rem 0.75rem 0.6rem 0;color:#333;max-width:180px;">${book}</td>
             <td style="padding:0.6rem 0.75rem 0.6rem 0;color:#333;white-space:nowrap;">${member}</td>
-            <td style="padding:0.6rem 0;color:#777;font-size:0.82rem;">${humanizeNotes(r)}</td>
           </tr>`;
         }).join('')}
       </tbody>

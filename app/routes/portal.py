@@ -621,6 +621,20 @@ def api_catalogue():
         ''').fetchall()
     return jsonify([dict(b) for b in books])
 
+@portal_bp.route('/api/cover/<int:cover_id>')
+def api_cover(cover_id):
+    """Same-origin proxy for an Open Library cover (see cover_service for why).
+    Public + long-cached: book covers aren't secret and never change. Returns
+    404 when there's no cover, so the front-end falls back to the gradient."""
+    from app.services import cover_service
+    data = cover_service.get_cover(cover_id)
+    if not data:
+        return '', 404
+    resp = Response(data, mimetype='image/jpeg')
+    resp.headers['Cache-Control'] = 'public, max-age=2592000, immutable'  # 30 days
+    return resp
+
+
 @portal_bp.route('/api/categories')
 @membership_active_required
 def api_categories():

@@ -16,7 +16,7 @@ import shutil
 import sqlite3
 from datetime import datetime
 
-DB_PATH = os.path.join(os.path.dirname(__file__), 'librify.db')
+DB_PATH = os.environ.get('DATABASE_PATH', 'librify.db')
 
 DROP_TABLES = ['digital_rentals', 'book_content_cache', 'book_meta_cache']
 DROP_BOOK_COLUMNS = ['gutenberg_id', 'gutenberg_checked']

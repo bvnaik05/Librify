@@ -15,7 +15,7 @@ import os
 import base64
 import tempfile
 
-# ── Category classifier (mirrors fix_categories.py) ─────────────
+# ── Category classifier (mirrors scripts/maintenance/fix_categories.py) ─────────────
 _CAT_RULES = [
     ('Technology',        ['computer science', 'programming', 'software engineering', 'machine learning',
                            'artificial intelligence', 'data science', 'electronics', 'internet',

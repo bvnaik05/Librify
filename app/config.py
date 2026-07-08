@@ -83,6 +83,37 @@ class Config:
     # Static assets never change without a redeploy — let browsers cache them.
     SEND_FILE_MAX_AGE_DEFAULT = timedelta(days=7)
 
+    # ── Content-Security-Policy ────────────────────────────────────────────
+    # Pragmatic, not strict. 'unsafe-inline' stays on script/style because the
+    # UI leans on inline styles + handlers and Tailwind's CDN injects inline
+    # <style> at runtime — a nonce/strict policy would need those removed first.
+    # What this DOES buy: every external origin the app legitimately loads from
+    # is allowlisted (so nothing else can be pulled in), and the high-value
+    # surface is shut down — no <object>/<embed>, no <base> hijack, no framing
+    # of the app, and forms can only post back to our own origin.
+    #
+    # Origins in use: Tailwind CDN (script), Google Sign-In (script/frame/style),
+    # Razorpay Checkout (script/frame), Google Fonts (style + gstatic fonts),
+    # Open Library covers (which 302-redirect to the Internet Archive, so
+    # *.archive.org must be allowed too or the image is blocked mid-redirect),
+    # Google avatar images (googleusercontent).
+    #
+    # Set CSP_ENABLED=false to disable quickly if a third-party integration
+    # breaks — it's the first knob to try when Sign-In or Checkout misbehaves.
+    CSP_ENABLED = os.environ.get('CSP_ENABLED', 'true').strip().lower() != 'false'
+    CONTENT_SECURITY_POLICY = (
+        "default-src 'self'; "
+        "script-src 'self' 'unsafe-inline' https://cdn.tailwindcss.com "
+        "https://accounts.google.com https://checkout.razorpay.com https://*.razorpay.com; "
+        "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://accounts.google.com; "
+        "font-src 'self' https://fonts.gstatic.com data:; "
+        "img-src 'self' data: https://covers.openlibrary.org https://*.archive.org "
+        "https://*.googleusercontent.com https://*.razorpay.com; "
+        "connect-src 'self' https://accounts.google.com https://*.razorpay.com; "
+        "frame-src https://accounts.google.com https://checkout.razorpay.com https://*.razorpay.com; "
+        "frame-ancestors 'self'; base-uri 'self'; form-action 'self'; object-src 'none'"
+    )
+
     # ── Email (SMTP) — powers the due-date reminder agent ──────────────────
     # Set these in the environment/.env to send real mail. When SMTP_HOST is
     # empty the email service runs in "console" mode: it prints each message it

@@ -117,16 +117,13 @@ function filterCat(catId) {
 const esc = s => String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
 const escA = s => String(s||'').replace(/'/g,"\\'").replace(/"/g,'&quot;');
 
-// Prefer Open Library's cover-by-id (reliable — the book was imported with it);
-// fall back to cover-by-ISBN; either way a generated colour cover shows first
-// and the real image fades in on top only if it loads.
+// Covers are served same-origin through our own proxy (/portal/api/cover/<id>)
+// rather than straight from Open Library: OL redirects covers to the Internet
+// Archive, and that cross-site hop gets blocked by CSP / privacy browsers. The
+// gradient shows first and the real image fades in on top only if it loads.
 function coverUrl(b) {
-  if (b.cover_id) return `https://covers.openlibrary.org/b/id/${b.cover_id}-M.jpg`;
-  const isbn = String(b.isbn||'').replace(/[^0-9Xx]/g, '');
-  // Only a real 10/13-digit ISBN is worth a lookup — internal synthetic ids
-  // (e.g. "LB...") never resolve and just waste a round trip.
-  return (isbn.length === 10 || isbn.length === 13)
-    ? `https://covers.openlibrary.org/b/isbn/${isbn}-M.jpg?default=false` : '';
+  if (b.cover_id) return `/portal/api/cover/${b.cover_id}`;
+  return '';
 }
 // Deterministic hue per title so each book gets a stable, distinct cover colour.
 function hue(s) { let h = 0; for (const c of String(s)) h = (h * 31 + c.charCodeAt(0)) >>> 0; return h % 360; }
