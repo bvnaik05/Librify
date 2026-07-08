@@ -6,9 +6,9 @@
 const SVGNS = 'http://www.w3.org/2000/svg';
 
 const COLORS = {
-  theme: '#2f5d4a',      // forest green — a normal theme word
-  spangram: '#b0873f',   // muted gold — the spanning word
-  active: '#6b4f3a',     // warm brown — the live trace
+  theme: '#4a90c2',      // blue — a normal theme word (NYT-style)
+  spangram: '#e6b422',   // gold — the spanning word
+  active: '#8a7a5f',     // warm grey — the live trace
 };
 
 // Catmull-Rom → cubic bézier: a path that curves smoothly through the points.
@@ -84,18 +84,29 @@ export class Board {
     return { x: t.offsetLeft + t.offsetWidth / 2, y: t.offsetTop + t.offsetHeight / 2 };
   }
 
-  // Nearest tile to a client point, within a magnetic radius (feels sticky).
+  // The tile under a client point. Hit-tests real tile geometry (so gaps
+  // between cells never shift the result) and only registers within a magnetic
+  // radius of the tile centre so it feels sticky and precise.
   cellFromPoint(clientX, clientY) {
-    const rect = this.el.getBoundingClientRect();
-    const x = clientX - rect.left, y = clientY - rect.top;
-    const cellW = rect.width / this.W, cellH = rect.height / this.H;
-    const c = Math.floor(x / cellW), r = Math.floor(y / cellH);
-    if (r < 0 || r >= this.H || c < 0 || c >= this.W) return null;
-    // Magnetic: only register when reasonably close to the tile centre.
-    const cx = (c + 0.5) * cellW, cy = (r + 0.5) * cellH;
-    const dist = Math.hypot(x - cx, y - cy);
-    if (dist > Math.min(cellW, cellH) * 0.62) return null;
-    return { r, c };
+    // Primary: the actual element under the pointer, if it's a tile.
+    const el = document.elementFromPoint(clientX, clientY);
+    if (el && el.classList && el.classList.contains('strands-tile')) {
+      return { r: +el.dataset.r, c: +el.dataset.c };
+    }
+    // Fallback (pointer in a gap): nearest tile centre within a magnetic radius,
+    // measured from real tile positions rather than an even grid division.
+    let best = null, bestD = Infinity, size = 0;
+    for (let r = 0; r < this.H; r++) {
+      for (let c = 0; c < this.W; c++) {
+        const t = this.tiles[r][c];
+        const rc = t.getBoundingClientRect();
+        const cx = rc.left + rc.width / 2, cy = rc.top + rc.height / 2;
+        const d = Math.hypot(clientX - cx, clientY - cy);
+        if (d < bestD) { bestD = d; best = { r, c }; size = Math.min(rc.width, rc.height); }
+      }
+    }
+    if (best && bestD <= size * 0.62) return best;
+    return null;
   }
 
   _sizeSvg(svg) {
@@ -150,12 +161,32 @@ export class Board {
     this.clearSelection();
   }
 
-  glow(cells) {
-    cells.forEach(([r, c]) => {
-      const t = this.tiles[r][c];
-      t.classList.add('is-hint');
-      setTimeout(() => t.classList.remove('is-hint'), 1600);
-    });
+  // ── Hints (persistent until the word is solved) ──────────────────────
+  // Stage 1: dash-highlight the letters of a theme word (order hidden).
+  showHintCells(cells) {
+    this.clearHint();
+    this._hintCells = cells;
+    cells.forEach(([r, c]) => this.tiles[r][c].classList.add('is-hint-cell'));
+  }
+
+  // Stage 2: also draw the exact connecting path (reveal the placement).
+  showHintPath(entry) {
+    this.showHintCells(entry.cells);
+    this._sizeSvg(this.linesSvg);
+    const pts = entry.cells.map(([r, c]) => this.centerOf(r, c));
+    const path = document.createElementNS(SVGNS, 'path');
+    path.setAttribute('class', 'strands-hint-path');
+    path.setAttribute('d', smoothPath(pts));
+    this.linesSvg.appendChild(path);
+    this._hintPathEl = path;
+  }
+
+  clearHint() {
+    if (this._hintCells) {
+      this._hintCells.forEach(([r, c]) => this.tiles[r][c].classList.remove('is-hint-cell'));
+      this._hintCells = null;
+    }
+    if (this._hintPathEl) { this._hintPathEl.remove(); this._hintPathEl = null; }
   }
 
   redraw() {

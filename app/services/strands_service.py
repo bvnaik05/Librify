@@ -1,214 +1,119 @@
 """Strands — the daily reading-themed word hunt.
 
-Server side of the game: a deterministic puzzle generator (a pure function of
-the date, so everyone gets the same board and it rolls over at midnight), plus
-scoring, per-member statistics, reading streaks, daily rank and leaderboards.
+Server side of the game: it serves a *fixed, hand-authored* puzzle per day (a
+pure function of the date, so everyone gets the same board and it rolls over at
+midnight), plus scoring, per-member statistics, reading streaks, daily rank and
+leaderboards.
 
-Puzzle model (mirrors NYT Strands, original content):
-  * a 6x8 board of letters
-  * one spangram that spans the board edge-to-edge and ties the theme together
-  * several other hidden theme words
-  * a word is "found" only when the traced path matches its exact placement
+Puzzle model (mirrors NYT Strands exactly):
+  * a 6x5 board of letters — every one of the 30 cells is used
+  * one spangram that touches two opposite edges and ties the theme together
+  * several other hidden theme words; words snake in all 8 directions and bend
+  * the theme words + spangram *perfectly tile* the board — no filler letters,
+    no path ever crosses or reuses a cell
+  * a word is "found" only when the traced path spells its exact placement
 
-Content lives in strands_content.THEME_PACKS. The daily coin + weekly points
-leaderboard are shared with the other games through wordplay_service; the rich
-stats below live in their own strands_completions table.
+The layouts are frozen data in strands_puzzles.STRANDS_PUZZLES, produced offline
+by scripts/build_strands.py (a solver-assisted authoring tool) and re-verified
+here at import. The daily coin + weekly points leaderboard are shared with the
+other games through wordplay_service; the rich stats below live in their own
+strands_completions table.
 """
-import hashlib
-import random
 from datetime import date, timedelta
 
 from app.database import get_db
 from app.services import wordplay_service
-from app.services.strands_content import THEME_PACKS
+from app.services.strands_puzzles import STRANDS_PUZZLES
 
-GRID_W, GRID_H = 6, 8
-
-_VOWELS = 'AAEEIIOOUU'
-_CONSONANTS = 'BCDFGHJKLMNPQRSTVWXYZ'
-
-# Short, generic filler words used to soak up any board cells left over once the
-# theme words and spangram are placed — so every tile spells something real
-# instead of a random, unusable letter.
-_FILLER_WORDS = [
-    'CAT', 'DOG', 'SUN', 'SEA', 'TREE', 'LEAF', 'BIRD', 'FISH', 'STAR', 'MOON',
-    'RAIN', 'WIND', 'FIRE', 'SNOW', 'LAKE', 'HILL', 'ROAD', 'GATE', 'DOOR', 'ROOM',
-    'LAMP', 'BOOK', 'PAGE', 'WORD', 'TALE', 'SONG', 'TUNE', 'BELL', 'ROSE', 'VINE',
-    'CORN', 'RICE', 'MILK', 'HAND', 'FOOT', 'HEAD', 'EYES', 'RIVER', 'STONE', 'CLOUD',
-    'BREAD', 'HONEY', 'APPLE', 'GRAPE', 'CHAIR', 'TABLE', 'CANDLE', 'WINTER', 'SUMMER',
-]
-# Last-resort 2-letter real words for the odd 1-2 cell gap the words above can't
-# reach (isolated corners) — still a real word, never a bare random letter.
-_FILLER_WORDS_SHORT = ['AN', 'TO', 'OF', 'IN', 'AT', 'ON', 'IS', 'IT', 'OR', 'BY', 'SO', 'GO', 'NO', 'UP']
-
-
-# ── Deterministic RNG ──────────────────────────────────────────────────────
-
-def _seeded_rng(date_str, salt='strands'):
-    h = hashlib.sha256(f'{date_str}:{salt}'.encode()).hexdigest()
-    return random.Random(int(h[:16], 16))
+GRID_W, GRID_H = 6, 5
+_EPOCH = date(2024, 1, 1)        # day 0 of the daily rotation
 
 
 def _clean(word):
     return ''.join(ch for ch in word.upper() if 'A' <= ch <= 'Z')
 
 
-# ── Placement primitives ───────────────────────────────────────────────────
+# ── Perfect-tiling verifier ────────────────────────────────────────────────
+# A bad layout must never reach a player, so every frozen puzzle is validated
+# once at import: exact letters, 8-adjacent steps, no overlap, full coverage and
+# a spanning spangram. This is the same contract scripts/build_strands.py emits.
 
-def _neighbours(rng, r, c, w, h):
-    # Orthogonal moves only (no diagonals). Diagonal snaking let two unrelated
-    # words' paths cross through the same 2x2 block, which read as one word
-    # visually overlapping another — confusing, and no worse a puzzle without it.
-    opts = [(r + dr, c + dc)
-            for dr, dc in ((-1, 0), (1, 0), (0, -1), (0, 1))
-            if 0 <= r + dr < h and 0 <= c + dc < w]
-    rng.shuffle(opts)
-    return opts
-
-
-def _extend(rng, grid, word, idx, path, w, h, on_end=None):
-    """Backtracking snake: lay word[idx:] onto empty neighbours. If on_end is
-    given (spangram), the final cell must satisfy it — that's what forces the
-    spangram to touch the opposite edge."""
-    if idx == len(word):
-        return on_end is None or on_end(*path[-1])
-    r, c = path[-1]
-    for nr, nc in _neighbours(rng, r, c, w, h):
-        if grid[nr][nc] is None:
-            grid[nr][nc] = word[idx]
-            path.append((nr, nc))
-            if _extend(rng, grid, word, idx + 1, path, w, h, on_end):
-                return True
-            path.pop()
-            grid[nr][nc] = None
-    return False
-
-
-def _place_word(rng, grid, word, w, h, starts=None, on_end=None):
-    """Try to drop `word` somewhere on the grid. `starts` restricts the first
-    cell (used to anchor the spangram to a starting edge)."""
-    if starts is None:
-        starts = [(r, c) for r in range(h) for c in range(w) if grid[r][c] is None]
-        rng.shuffle(starts)
-    for sr, sc in starts:
-        if grid[sr][sc] is not None:
-            continue
-        grid[sr][sc] = word[0]
-        path = [(sr, sc)]
-        if _extend(rng, grid, word, 1, path, w, h, on_end):
-            return path
-        path.clear()
-        grid[sr][sc] = None
-    return None
+def _verify(pz):
+    w, h = pz['width'], pz['height']
+    used = {}
+    for e in pz['entries']:
+        cells = [tuple(c) for c in e['cells']]
+        if len(cells) != len(e['word']):
+            raise ValueError(f"{pz['theme']}: {e['word']} length mismatch")
+        for i, (r, c) in enumerate(cells):
+            if pz['grid'][r][c] != e['word'][i]:
+                raise ValueError(f"{pz['theme']}: {e['word']} letter mismatch at {(r, c)}")
+            if (r, c) in used:
+                raise ValueError(f"{pz['theme']}: overlap at {(r, c)} ({used[(r, c)]}/{e['word']})")
+            used[(r, c)] = e['word']
+            if i:
+                pr, pc = cells[i - 1]
+                if max(abs(pr - r), abs(pc - c)) != 1:
+                    raise ValueError(f"{pz['theme']}: {e['word']} non-adjacent step at {(r, c)}")
+    if len(used) != w * h:
+        raise ValueError(f"{pz['theme']}: board not fully tiled ({len(used)}/{w * h})")
+    # No crossings: a diagonal segment must not cross another on the opposite
+    # diagonal of the same 2x2 block.
+    segs, diags = set(), []
+    for e in pz['entries']:
+        cells = [tuple(c) for c in e['cells']]
+        for i in range(1, len(cells)):
+            a, b = cells[i - 1], cells[i]
+            segs.add(frozenset({a, b}))
+            if a[0] != b[0] and a[1] != b[1]:
+                diags.append((a, b))
+    for (r, c), (nr, nc) in diags:
+        if frozenset({(r, nc), (nr, c)}) in segs:
+            raise ValueError(f"{pz['theme']}: crossing near {(r, c)}-{(nr, nc)}")
+    sp = next(e for e in pz['entries'] if e['spangram'])
+    rows = {r for r, _ in (tuple(c) for c in sp['cells'])}
+    cols = {c for _, c in (tuple(c) for c in sp['cells'])}
+    if not ((0 in rows and h - 1 in rows) or (0 in cols and w - 1 in cols)):
+        raise ValueError(f"{pz['theme']}: spangram does not span")
 
 
-def _place_spangram(rng, grid, word, w, h):
-    """Place the spangram so it touches two opposite edges. Vertical when the
-    word is long enough to cross all rows, else horizontal across the columns."""
-    if len(word) >= h:                       # top row → bottom row
-        starts = [(0, c) for c in range(w)]
-        on_end = lambda r, c: r == h - 1
-    elif len(word) >= w:                     # left col → right col
-        starts = [(r, 0) for r in range(h)]
-        on_end = lambda r, c: c == w - 1
-    else:
-        return None                          # too short to span
-    rng.shuffle(starts)
-    return _place_word(rng, grid, word, w, h, starts=starts, on_end=on_end)
-
-
-def _filler(rng):
-    return rng.choice(_VOWELS) if rng.random() < 0.42 else rng.choice(_CONSONANTS)
+for _pz in STRANDS_PUZZLES:
+    _verify(_pz)
 
 
 # ── Daily puzzle ───────────────────────────────────────────────────────────
 
+def _pick(date_str):
+    d = date.fromisoformat(date_str)
+    return STRANDS_PUZZLES[(d - _EPOCH).days % len(STRANDS_PUZZLES)]
+
+
 def generate(date_str):
-    """Build the day's puzzle deterministically. Returns a dict the API and
-    client share (grid + every word's exact cell path). Tries packs in a
-    date-seeded order and simply skips any it can't place, so a day always
-    yields a valid board."""
-    rng = _seeded_rng(date_str)
-    packs = list(THEME_PACKS)
-    rng.shuffle(packs)
-
-    for pack in packs:
-        span = _clean(pack['spangram'])
-        words = [_clean(x) for x in pack['words']]
-        if len(span) < GRID_W or any(len(x) < 3 for x in words):
-            continue
-
-        for _ in range(80):                  # placement attempts for this pack
-            grid = [[None] * GRID_W for _ in range(GRID_H)]
-            placements = {}
-
-            sp = _place_spangram(rng, grid, span, GRID_W, GRID_H)
-            if not sp:
-                continue
-            placements[span] = sp
-
-            ok = True
-            for word in sorted(words, key=len, reverse=True):
-                p = _place_word(rng, grid, word, GRID_W, GRID_H)
-                if not p:
-                    ok = False
-                    break
-                placements[word] = p
-            if not ok:
-                continue
-
-            # Soak up leftover cells with more real (non-theme) words rather
-            # than lone random letters, so nothing on the board is unusable.
-            # Several passes: placing a word can open up new isolated gaps that
-            # a *different*, shorter word now fits into.
-            def _empty_remains():
-                return any(grid[r][c] is None for r in range(GRID_H) for c in range(GRID_W))
-
-            for _pass in range(3):
-                if not _empty_remains():
-                    break
-                candidates = list(_FILLER_WORDS)
-                rng.shuffle(candidates)
-                for fw in candidates:
-                    if not _empty_remains():
-                        break
-                    _place_word(rng, grid, fw, GRID_W, GRID_H)
-
-            while _empty_remains():
-                placed_any = False
-                for fw in _FILLER_WORDS_SHORT:
-                    if not _empty_remains():
-                        break
-                    if _place_word(rng, grid, fw, GRID_W, GRID_H):
-                        placed_any = True
-                if not placed_any:
-                    break
-
-            for r in range(GRID_H):
-                for c in range(GRID_W):
-                    if grid[r][c] is None:
-                        grid[r][c] = _filler(rng)
-
-            entries = [{
-                'word': span, 'cells': [list(c) for c in placements[span]], 'spangram': True,
-            }] + [{
-                'word': word, 'cells': [list(c) for c in placements[word]], 'spangram': False,
-            } for word in words]
-
-            return {
-                'date': date_str,
-                'theme': pack['theme'],
-                'why': pack['why'],
-                'width': GRID_W,
-                'height': GRID_H,
-                'grid': grid,
-                'spangram': span,
-                'spangram_length': len(span),
-                'words': entries,
-                'total_words': len(entries),
-            }
-
-    return None
+    """Return the day's fixed puzzle (deterministic by date). The payload the
+    API and client share: the grid plus every word's exact cell path, so the
+    client can validate traces instantly and reveal a word for the hint system.
+    The spangram is always the first entry."""
+    if not STRANDS_PUZZLES:
+        return None
+    pz = _pick(date_str)
+    entries = [{
+        'word': e['word'],
+        'cells': [list(c) for c in e['cells']],
+        'spangram': e['spangram'],
+    } for e in pz['entries']]
+    spangram = next(e['word'] for e in entries if e['spangram'])
+    return {
+        'date': date_str,
+        'theme': pz['theme'],
+        'why': pz['why'],
+        'width': pz['width'],
+        'height': pz['height'],
+        'grid': [list(row) for row in pz['grid']],
+        'spangram': spangram,
+        'spangram_length': len(spangram),
+        'words': entries,
+        'total_words': len(entries),
+    }
 
 
 def public_puzzle(date_str):

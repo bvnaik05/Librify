@@ -25,7 +25,16 @@ export class Selection {
       return 'undo';
     }
     const node = { r, c };
-    if (this.path.length && !adjacent(this.last, node)) return 'noop';
+    if (this.path.length) {
+      const last = this.last;
+      if (!adjacent(last, node)) return 'noop';
+      // Forbid crossing your own trace: a diagonal step may not cross the other
+      // diagonal of the same 2x2 block if that segment is already in the path.
+      if (last.r !== r && last.c !== c) {
+        const a = this.indexOf(last.r, c), b = this.indexOf(r, last.c);
+        if (a !== -1 && b !== -1 && Math.abs(a - b) === 1) return 'noop';
+      }
+    }
     this.path.push(node);
     return 'added';
   }
@@ -33,13 +42,11 @@ export class Selection {
   word(grid) { return this.path.map(p => grid[p.r][p.c]).join(''); }
 }
 
-// Does a completed path spell a theme word (in either direction)? Matched by
-// the letters actually traced, not by the word's original placement — so when
-// a word repeats a letter (e.g. ASSASSIN's three S's), any valid adjacent path
-// that spells it correctly counts, regardless of which same-letter tile you
-// stepped through.
-export function matchEntry(path, entries, grid) {
-  const word = path.map(p => grid[p.r][p.c]).join('');
+// Does a completed trace spell a theme word (in either direction)? Matched by
+// the letters actually traced — not the specific tiles — so when a word repeats
+// a letter and the board has equivalent adjacent duplicates (e.g. CATALOG's two
+// A's), tracing through either one still counts, as long as it spells the word.
+export function matchEntry(word, entries) {
   const reversed = [...word].reverse().join('');
   return entries.find(e => e.word === word || e.word === reversed) || null;
 }

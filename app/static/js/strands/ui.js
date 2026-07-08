@@ -12,13 +12,13 @@ export function fmtTime(sec) {
 }
 
 // ── Theme-words panel ──────────────────────────────────────────────────
+// Rows are uniform placeholders — the word's length is never revealed (like NYT
+// Strands). A row fills in with the word only once it's found.
 export function renderPanel(container, entries) {
-  container.innerHTML = entries.map(e => {
-    const boxes = Array.from(e.word).map(() => '<i class="sx-box"></i>').join('');
-    return `<div class="sx-word${e.spangram ? ' is-spangram' : ''}" data-word="${esc(e.word)}" aria-label="Hidden word, ${e.word.length} letters">
-      <span class="sx-word-slots">${boxes}</span>
-    </div>`;
-  }).join('');
+  container.innerHTML = entries.map(e =>
+    `<div class="sx-word${e.spangram ? ' is-spangram' : ''}" data-word="${esc(e.word)}" aria-label="Hidden theme word">
+      <span class="sx-pending"></span>
+    </div>`).join('');
 }
 
 export function markPanelFound(container, entry) {
@@ -84,36 +84,40 @@ function lbRow(r, meId, right) {
   </div>`;
 }
 
-// ── Completion screen ──────────────────────────────────────────────────
-export function completionHTML(res, elapsed, hintsUsed) {
-  const pct = res.completion_pct != null ? res.completion_pct : 0;
+// ── Completion screen (NYT-style solve recap) ──────────────────────────
+// The recap grid reconstructs the play chronologically: one disc per theme word
+// (blue) or spangram (yellow), a 💡 wherever a hint was spent — in the order
+// they happened, just like NYT Strands.
+function solveCell(e) {
+  if (e.type === 'hint') return '<span class="sx-dot-hint">💡</span>';
+  return `<span class="sx-dot ${e.type === 'spangram' ? 'is-span' : 'is-theme'}"></span>`;
+}
+
+export function completionHTML(res, elapsed, hintsUsed, events = []) {
   const stats = res.stats || {};
-  const rankLine = res.daily_rank
-    ? `You're <b>#${res.daily_rank}</b> among today's solvers`
-    : 'Puzzle recorded';
   const streak = stats.current_streak || 0;
-  const C = 2 * Math.PI * 52;
-  const title = res.completed ? 'Puzzle Complete' : 'Nice try';
-  const emoji = res.completed ? '📖' : '🔖';
+  const completed = !!res.completed;
+  const title = completed ? 'Well Done!' : 'Nice try';
+  const rankLine = res.daily_rank
+    ? `You’re <b>#${res.daily_rank}</b> among today’s solvers`
+    : (completed ? 'Every letter placed — the whole board solved.' : 'Progress saved for today.');
+  const hintLine = hintsUsed ? ` You used <b>${hintsUsed}</b> hint${hintsUsed > 1 ? 's' : ''} 💡.` : '';
+  const grid = events && events.length
+    ? `<div class="sx-solvegrid">${events.map(solveCell).join('')}</div>` : '';
+
   return `
-    <div class="sx-complete">
-      <div class="sx-comp-ring">
-        <svg viewBox="0 0 120 120">
-          <circle class="rt" cx="60" cy="60" r="52"></circle>
-          <circle class="rb" id="sx-comp-ring" cx="60" cy="60" r="52"
-                  stroke-dasharray="${C}" stroke-dashoffset="${C}"></circle>
-        </svg>
-        <div class="sx-comp-ring-c"><div class="sx-comp-pct">${pct}%</div><div class="sx-comp-sub">complete</div></div>
-      </div>
-      <div class="sx-comp-title">${emoji} ${title}</div>
+    <div class="sx-complete sx-complete-nyt">
+      <div class="sx-comp-badge">★</div>
+      <div class="sx-comp-title">${title}</div>
       <div class="sx-comp-rank">${rankLine}</div>
-      <div class="sx-comp-grid">
+      ${grid}
+      <div class="sx-comp-caption">Nice job finding the theme words 🔵 and Spangram 🟡.${hintLine}</div>
+      <div class="sx-comp-grid sx-comp-grid-3">
         <div class="sx-stat"><div class="sx-stat-v">${fmtTime(elapsed)}</div><div class="sx-stat-l">Time</div></div>
-        <div class="sx-stat"><div class="sx-stat-v">${hintsUsed}</div><div class="sx-stat-l">Hints used</div></div>
-        <div class="sx-stat"><div class="sx-stat-v">${res.words_found}/${res.total_words}</div><div class="sx-stat-l">Words found</div></div>
-        <div class="sx-stat"><div class="sx-stat-v">${streak}🔥</div><div class="sx-stat-l">Reading streak</div></div>
+        <div class="sx-stat"><div class="sx-stat-v">${res.words_found}/${res.total_words}</div><div class="sx-stat-l">Words</div></div>
+        <div class="sx-stat"><div class="sx-stat-v">${streak}🔥</div><div class="sx-stat-l">Streak</div></div>
       </div>
-      <div class="sx-comp-tomorrow">A fresh reading theme arrives tomorrow. See you then.</div>
+      <div class="sx-comp-tomorrow">A fresh reading theme arrives tomorrow.</div>
       <div class="sx-comp-actions">
         <button class="sx-btn ghost" id="sx-comp-leaderboard">Leaderboard</button>
         <button class="sx-btn primary" id="sx-comp-done">Done</button>

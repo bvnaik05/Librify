@@ -235,7 +235,7 @@ async function loadAttention() {
   const list = document.getElementById('attention-list');
   if (!overdue.length) { box.style.display = 'none'; return; }
   box.style.display = '';
-  const top = [...overdue].sort((a, b) => b.days_overdue - a.days_overdue).slice(0, 5);
+  const top = [...overdue].sort((a, b) => b.days_overdue - a.days_overdue).slice(0, 3);
   list.innerHTML = top.map(o => {
     const days = Math.floor(o.days_overdue);
     return `

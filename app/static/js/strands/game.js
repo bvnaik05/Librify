@@ -41,6 +41,9 @@ export class StrandsGame {
     this.found = new Set();
     this.hints = new Hints();
     this.hintsUsed = 0;
+    this._hintWord = null;    // theme word currently revealed by a hint
+    this._hintStage = 0;      // 0 none, 1 letters shown, 2 placement shown
+    this._events = [];        // chronological solve log for the recap grid
     this._intro();
   }
 
@@ -83,7 +86,6 @@ export class StrandsGame {
             <div class="sx-controls">
               <button class="sx-btn" id="sx-hint"><span>💡</span><span id="sx-hint-label">Hint</span></button>
               <button class="sx-btn ghost" id="sx-clear">Clear</button>
-              <button class="sx-btn ghost icon" id="sx-mute" aria-label="Toggle sound"></button>
             </div>
             <div class="sx-hint-note" id="sx-hint-note"></div>
           </aside>
@@ -103,7 +105,6 @@ export class StrandsGame {
     ui.renderPanel(this.root.querySelector('#sx-panel'), this.entries);
     this._refreshProgress();
     this._updateHintBtn();
-    this._updateMuteBtn();
     this.board.loadIn();
 
     this.startTime = Date.now();
@@ -116,7 +117,6 @@ export class StrandsGame {
 
     this.root.querySelector('#sx-hint').onclick = () => this._useHint();
     this.root.querySelector('#sx-clear').onclick = () => { this.gestures.cancel(); this._lastLen = 0; };
-    this.root.querySelector('#sx-mute').onclick = () => { sound.toggle(); this._updateMuteBtn(); };
   }
 
   // ── Selection callbacks ──────────────────────────────────────────────
@@ -130,7 +130,7 @@ export class StrandsGame {
 
   _onCommit(path) {
     const word = path.map(p => this.data.grid[p.r][p.c]).join('');
-    const entry = matchEntry(path, this.entries, this.data.grid);
+    const entry = matchEntry(word, this.entries);
     const tip = path[path.length - 1];
 
     if (entry && !this.found.has(entry.word)) {
@@ -141,7 +141,7 @@ export class StrandsGame {
       const earned = this.hints.registerBonus(word);
       sound.hint();
       this._updateHintBtn();
-      this._flash(earned ? '💡 Hint earned!' : `Nice word! ${this.hints.toNext} more for a hint`, false);
+      this._flash(earned ? '💡 Hint earned!' : `Nice word! ${this.hints.toNext} more non-theme word${this.hints.toNext > 1 ? 's' : ''} for a hint`, false);
     } else {
       anim.shake(this.board.el);
       sound.invalid();
@@ -156,14 +156,21 @@ export class StrandsGame {
 
   _foundWord(entry, tip) {
     this.found.add(entry.word);
+    this._events.push({ type: entry.spangram ? 'spangram' : 'theme' });
     this.board.commitFound(entry);
+    if (entry.word === this._hintWord) {   // solved the hinted word — clear it
+      this.board.clearHint();
+      this._hintWord = null;
+      this._hintStage = 0;
+      this._updateHintBtn();
+    }
     const panel = this.root.querySelector('#sx-panel');
     ui.markPanelFound(panel, entry);
     this._refreshProgress();
 
     const tipEl = tip ? this.board.tiles[tip.r][tip.c] : null;
     const row = panel.querySelector(`.sx-word[data-word="${CSS.escape(entry.word)}"]`);
-    anim.flyTo(tipEl, row, entry.word, entry.spangram ? '#b0873f' : '#2f5d4a');
+    anim.flyTo(tipEl, row, entry.word, entry.spangram ? '#e6b422' : '#4a90c2');
 
     if (entry.spangram) {
       sound.spangram();
@@ -185,16 +192,36 @@ export class StrandsGame {
       this.found.size, this.total);
   }
 
-  // ── Hints ────────────────────────────────────────────────────────────
+  // ── Hints (two-stage, like NYT Strands) ──────────────────────────────
+  // First hint on a word dash-highlights its letters (order hidden); a second
+  // hint on that same word reveals its exact placement. Hints are banked by
+  // tracing non-theme words.
   _useHint() {
     const unfound = this.entries.filter(e => !this.found.has(e.word));
-    const cells = this.hints.spend(unfound);
-    if (!cells) {
-      this._flash(`Find ${this.hints.toNext} more word${this.hints.toNext > 1 ? 's' : ''} to earn a hint`, false);
+    if (!unfound.length) return;
+    if (!this.hints.consume()) {
+      this._flash(`Find ${this.hints.toNext} more non-theme word${this.hints.toNext > 1 ? 's' : ''} to earn a hint`, false);
       return;
     }
     this.hintsUsed += 1;
-    this.board.glow(cells);
+    this._events.push({ type: 'hint' });
+
+    if (this._hintWord && this._hintStage === 1 && !this.found.has(this._hintWord)) {
+      // Escalate the already-highlighted word to a full placement reveal.
+      const entry = this.entries.find(e => e.word === this._hintWord);
+      this.board.showHintPath(entry);
+      this._hintStage = 2;
+      this._flash('Hint — here’s exactly where it goes', false);
+    } else {
+      // Highlight the letters of a fresh word (shortest non-spangram first).
+      const pool = unfound.filter(e => !e.spangram);
+      const pick = (pool.length ? pool : unfound)
+        .slice().sort((a, b) => a.word.length - b.word.length)[0];
+      this._hintWord = pick.word;
+      this._hintStage = 1;
+      this.board.showHintCells(pick.cells);
+      this._flash('Hint — these letters spell a theme word', false);
+    }
     sound.hint();
     this._updateHintBtn();
   }
@@ -206,14 +233,12 @@ export class StrandsGame {
     if (!label) return;
     label.textContent = this.hints.available > 0 ? `Hint · ${this.hints.available}` : 'Hint';
     btn.classList.toggle('is-ready', this.hints.available > 0);
+    const canEscalate = this._hintStage === 1 && this._hintWord && !this.found.has(this._hintWord);
     note.textContent = this.hints.available > 0
-      ? `${this.hints.available} hint${this.hints.available > 1 ? 's' : ''} ready to reveal a word`
-      : `Trace real words to earn hints — ${this.hints.toNext} to go`;
-  }
-
-  _updateMuteBtn() {
-    const b = this.root.querySelector('#sx-mute');
-    if (b) b.textContent = sound.muted ? '🔇' : '🔊';
+      ? (canEscalate
+          ? 'Hint ready — reveal exactly where the highlighted word goes'
+          : `${this.hints.available} hint${this.hints.available > 1 ? 's' : ''} ready to reveal a theme word`)
+      : `Trace non-theme words to earn hints — ${this.hints.toNext} to go`;
   }
 
   _flash(text, big, ms = 1800) {
@@ -256,13 +281,8 @@ export class StrandsGame {
   }
 
   _renderComplete(res) {
-    this.root.innerHTML = `<div class="strands-app">${this._closeBtn()}${ui.completionHTML(res, this._elapsed, this.hintsUsed)}</div>`;
+    this.root.innerHTML = `<div class="strands-app">${this._closeBtn()}${ui.completionHTML(res, this._elapsed, this.hintsUsed, this._events)}</div>`;
     this._wireClose();
-    const ring = this.root.querySelector('#sx-comp-ring');
-    if (ring) {
-      const C = 2 * Math.PI * 52;
-      requestAnimationFrame(() => { ring.style.strokeDashoffset = C * (1 - (res.completion_pct || 0) / 100); });
-    }
     const done = this.root.querySelector('#sx-comp-done');
     if (done) done.onclick = () => this.close();
     const lbBtn = this.root.querySelector('#sx-comp-leaderboard');

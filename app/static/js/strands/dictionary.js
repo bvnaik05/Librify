@@ -117,7 +117,97 @@ vogue voice voter vowel wafer wagon waist waltz waste watch water weary weave
 wedge weigh weird whale wheat wheel where which while whirl white whole widow
 width wield wince windy wiser witty woken woman world worry worse worst worth
 would wound woven wrath wreck wrist write wrong wrote yeast yield young youth
-zebra zesty`
+zebra zesty
+dare dart dash daub dawn daze dear deaf deem deft defy deja dell delta demo dent
+dime dire dirge ditch diver divot dodo doff doily doth dote dour dove drab drag
+dram drat dray dread dregs dross drown drunk dryer duel duet duke dull duly dune
+dung dupe dusk dwell dwelt dyer eager easel eaves ebbed eddy edgy eels eery eked
+egret eider eject eking elope elude elves elope embed emcee endow ensue envoy
+epoch equip erase erode erupt ether evade evens evoke ewer exert exile expel expo
+extol fable fade fang fare fart fawn faze feat feed feel fend fern feud fief fig
+fizz flab flag flap flaw flax flay flea fled flew flex flit flog flop flue flux
+foal foam foil fold fond font fora fore fort foul four fowl foyer frail fray free
+fret frisk frizz froth fund funk fuse fuss fuzz gads gaff gala gale gall game gape
+garb gash gasp gaudy gaunt gauze gave gawk gaze gear geek gems gene genie germ
+gild gill gilt gird girl gist glad glee glen glib glob glue glum gnat gnaw goad
+goat goes gold golf gone gong good goof gore gory gosh gout gown grad graft grail
+grate grave gravy graze greed grid grief grill grime grin grip grit groin groom
+grope gross grove growl grub gruel guru gush gust guts guys hack haft hail hair
+hale half halo halt hand hang hank hare hark harm harp hart hash hasp haste hatch
+haul have hawk haze hazy heap hear heat heave heck heed heel heft heir helm herb
+herd hero hewn hick hide hied high hike hind hint hire hive hoax hobo hock hoed
+hoes hold hole holy home hone honk hood hoof hook hoop hoot hope horn hose host
+hound hovel hover howl hued huff huge hulk hull hump hums hunk hunt hurl hush
+husk hymn iamb icon idea idle idol iffy inch info inky into iota iris irks iron
+isle itch item ivory jabs jade jail jamb jays jazz jean jeep jeer jell jerk jest
+jets jibe jilt jinx jive jobs jock join joke jolt josh jots jowl joys judge juju
+jump junk jury just jute keel keen keep kelp kept kern keto keys kick kids kiln
+kilt kind king kink kiss kite kits kiwi knack knave knead knee knit knob knot
+know knox koala kudos labs lace lack lacy lade lady laid lain lair lake lamb lame
+lamp lance land lane lank lapse larch lard lark lash lass last late lath laud
+lava lawn laze lazy lead leaf leak lean leap leek leer left legs lend lens lent
+lept levy liar lice lick lids lied lien lieu life lift like lilt lily limb lime
+limp line link lint lion lips lira lisp list lite live load loaf loam loan lobe
+lock loco loft logo loin lone long look loom loon loop loot lord lore lorn lose
+loss lost loud love luau luck lull lump lung lure lurk lush lust lute lynx lyre
+mace made mage magi maid mail maim main make mako male mall malt mama mane mange
+mango mania many maps mare mark marsh mart mash mask mass mast mate math matt
+maul mauve maws maze mead meal mean meat meek meet meld melt memo mend menu mere
+mesh mess mice mien mild mile milk mill mime mind mine mint mire miser mist mite
+mitt moan moat mock mode mole molt monk mono mood moon moor moot mope mops more
+morn moss most mote moth move mown much muck muff mule mull mums mumps mung muse
+mush musk must mute mutt myth nail name nape nary nave navy neap near neat neck
+need neon nerd nest nets news newt next nibs nice nick nine node nods noel none
+nook noon norm nose nosy note noun nova nude nuke null numb oaf oak oar oat oaths
+obey oboe odds odes odor ogle ogre oils oily oink okra oldie olive omen once onto
+onus onyx ooze opal open opus oral orb ore organ oust oval oven over owed owes
+owls owns pace pack pact pads page paid pail pain pair pale pall palm pane pang
+pant papa pare park pars part pass past pate path pave pawn paws pays peak peal
+pear peat peck peek peel peep peer pelt pane pens pent peon perch perk pert pest
+pews pica pick pier pike pile pill pine ping pink pint pipe pita pith pity plod
+ploy plow plud plug plum ply pock pods poem poet poke pole poll polo pomp pond
+pony pooch pooh pool poor pope pore pork port pose posh post posy pour pout pram
+prank pray prep prey prim prod prof prom prop prow prude pry pug puke pull pulp
+puma pump punk puns punt pupa pups pure purr push puts putt pyre quad quay quell
+quill quilt quip quirk quit quiz race rack racy raft rage raid rail rain rake ram
+ramp rang rank rant rare rasp rate rave razor read real ream reap rear reed reef
+reek reel rein rely rend rent rest rhea ribs rice rich rick ride rife rift rigs
+rile rill rime rims rind ring rink riot ripe rise risk rite road roam roan roar
+robe rock rode roil role roll romp rood roof rook room root rope rose rosy rote
+rout rove rows ruby rude rued ruff rugs ruin rule rump rune rung runs runt ruse
+rush rusk rust ruts sack safe saga sage said sail sake sale salt same sand sane
+sang sank sari sash sate save sawn says scab scad scam scan scar scat seal seam
+sear seat sect seed seek seem seen seep seer self sell semi send sent sept serf
+sewn shad shag shah sham shed shim shin ship shod shoe shoo shop shot show shun
+shut sick side sift sigh sign silk sill silo silt sine sing sink sins sips sire
+site sits size skew skid skim skin skip skit slab slag slam slap slat slaw slay
+sled slew slid slim slit slob sloe slog slop slot slow slug slum slur smog smug
+snag snap snip snit snob snot snow snub snug soak soap soar sock soda sofa soft
+soil sold sole solo some song soon soot sore sort soul soup sour sown soya spam
+span spar spat spawn spec sped spew spin spit spot spud spun spur stab stag star
+stay stem step stew stir stow stub stud stun stye suds sued suet suit sulk sumo
+sump sums sung sunk sure surf swab swag swam swan swap swat sway swig swim swum
+tabs tach tack taco tact tags tail take tale talk tall tame tamp tang tank tans
+tape taps tard tare tarn taro tarp tart task tats taut teak teal team tear teas
+teat teem teen teff tell temp tend tens tent term tern test text thaw thee them
+then thew they thin thou thud thug tick tics tide tidy tied tier ties tiff tile
+till tilt time tine ting tint tiny tips tire toad toed toes tofu toga toil toke
+told tole toll tomb tome tone tong tons took tool toon toot tore torn tort toss
+tote tots tour tout town tows toys tram trap tray tree trek trey trim trio trod
+trot troy true tsar tsk tuba tube tuck tuff tuft tugs tuna tune turf turn tusk
+tutu twig twin twit tyke type typo tyre udder ugly ulna umbra undo unit unto upon
+urea urge urns used user uses vale vamp vane vary vase vast veal veer veil vein
+veld vend vent verb very vest veto vial vibe vice vied vies view vile vine viol
+visa vise void vole volt vote vows wack wade wads waft wage waif wail wain wait
+wake wale walk wall wand wane want ward ware warm warn warp wars wart wary wash
+wasp watt wave wavy waxy ways weak weal wean wear webs weds weed week weep weft
+weir weld well welt wend went wept were west wets what when whet whey whim whip
+whir whit whiz whoa whom whop wick wide wield wife wigs wild wile will wilt wily
+wimp wind wine wing wink wino wins wipe wire wiry wise wish wisp wits wive woes
+woke wold wolf womb wont wood woof wool word wore work worm worn wove wraps wren
+writ yaks yale yams yank yard yarn yawn yaws yeah year yeas yell yelp yeti yews
+yips yoga yoke yolk yore your yowl yuan yuck yule yurt zany zaps zeal zebu zest
+zeta zinc zing zips zone zonk zoom zoos`
   .toUpperCase().split(/\s+/).filter(Boolean);
 
 export const BONUS_WORDS = new Set(WORDS);
